@@ -340,13 +340,15 @@ def play_px(mins: list[tuple], start_i: int, side: str, entry: float, sl: float,
 
 # M5 at the H1 limit (owner, 2026-11-29): once price reaches an H1 limit, the FIRST M5 confirmation (Engulfing, CISD
 # or OCTGD, whichever forms first) in the H1 zone (H1 limit to H1 SL) before that H1 candle closes is traded:
-# entry at the M5 candle's close, SL at the M5 pattern's wick, TP = the H1 trade's TP price, BE at be_r of its own risk.
+# entry at the M5 candle's close, SL at the M5 pattern's wick, TP = the H1 trade's TP price, BE at 5R of its own risk
+# (M5_BE_R, owner 2026-11-29; a TP closer than 5R has no BE).
 # After an M5 stop, any M5 confirmation in the zone is a re-entry, until the H1 level is invalid: an H1 candle closes
 # beyond the H1 SL, or the setup ends. R per trade: a win = the H1 TP distance in M5 risk, a loss = -1, BE = 0.
 M5_PATS = {"eng": "M5 Engulfing", "cisd": "M5 CISD", "octgd": "M5 OCTGD"}
+M5_BE_R = 5.0
 
 
-def m5_at_limit(mins, index, h1, m5, m5_found, side, limit, h1_sl, tp, filled, be_r, tol, until) -> dict:
+def m5_at_limit(mins, index, h1, m5, m5_found, side, limit, h1_sl, tp, filled, tol, until, be_r: float = M5_BE_R) -> dict:
     buy = side == "buy"
     h1_close = _bucket(filled, 60) + timedelta(hours=1)
     lo, hi = (h1_sl - tol, limit + tol) if buy else (limit - tol, h1_sl + tol)
@@ -510,7 +512,7 @@ def run(pair: str, side: str, level: float, start: datetime, cache: str, tp_r: f
             if r["outcome"] == "cancelled":
                 free_at = r["exit"]
                 continue                     # never filled: not a take
-            m5 = (m5_at_limit(mins, index, frames[60], frames[5], found[5], side, entry, e["touch"], r["tp"], r["filled"], be_r, tol, until)
+            m5 = (m5_at_limit(mins, index, frames[60], frames[5], found[5], side, entry, e["touch"], r["tp"], r["filled"], tol, until)
                   if KEYS[key][0] == 60 and r.get("filled") else None)
             trades.append({"time": e["ct"].isoformat(), "entry": round(entry, 5), "sl": round(e["touch"], 5), "tag": e.get("tag"),
                            **({"m5": m5} if m5 is not None else {}),
