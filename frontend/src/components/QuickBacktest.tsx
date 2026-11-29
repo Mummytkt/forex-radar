@@ -33,6 +33,10 @@ interface Draft {
 
 const CONFS: [string, string][] = [['pcl', 'H1 PCL'], ['eng', 'H1 Engulfing'], ['octgd1', 'H1 OCTGD'], ['octgd2', 'H1 OCTGD 2'], ['cisd', 'H1 CISD'], ['octgd15', 'M15 OCTGD'], ['octgd215', 'M15 OCTGD 2'], ['cisd15', 'M15 CISD'], ['cisd5', 'M5 CISD']]
 const LABEL = Object.fromEntries(CONFS)
+// The entries in use now (owner, 2026-11-29): only H1 Engulfing + H1 OCTGD show, to keep things fast.
+// The rest are hidden, not deleted: add a key back here to unhide it. Old saved results still show.
+const IN_USE = ['eng', 'octgd1']
+const ACTIVE = CONFS.filter(([k]) => IN_USE.includes(k))
 const SHORT: Record<string, string> = { pcl: 'PCL', eng: 'EG', octgd1: 'OCTGD', octgd2: 'OCTGD 2', octgd3: 'OCTGD (old 3)', octgd315: 'M15 OCTGD (old 3)', cisd: 'H1 CISD', octgd15: 'M15 OCTGD', octgd215: 'M15 OCTGD 2', cisd15: 'M15 CISD', cisd5: 'M5 CISD' }
 const OUT: [Outcome, string, string][] = [['win', 'Win', 'var(--bullish)'], ['be', 'BE', '#eab308'], ['loss', 'Loss', 'var(--bearish)']]
 const LAST_KEY = 'mbp_qbt_last'   // remembers the date / pair / range of the last saved setup
@@ -147,7 +151,7 @@ function AutoCheck({ draft, onSaved, onRead, onReviewed }: { draft: Draft; onSav
     if (!(lv > 0)) return setErr("Type the level's price (the line you watch)")
     setBusy(true); setRes(null); setDone(false)
     const r = await api('/api/quick-bt/auto', { method: 'POST', body: JSON.stringify({ pair: draft.pair, side: draft.side,
-      level: lv, mode, tol_pips: parseFloat(tol) || 0, keys: Object.keys(draft.results).length ? Object.keys(draft.results) : null, start: zonedIso(draft.date, '00:00', timezone || 'UTC'),
+      level: lv, mode, tol_pips: parseFloat(tol) || 0, keys: Object.keys(draft.results).length ? Object.keys(draft.results) : IN_USE, start: zonedIso(draft.date, '00:00', timezone || 'UTC'),
       save: true, date: draft.date, range_type: draft.range_type, valid: draft.valid, note: draft.note }) })
     setBusy(false)
     const j = await r.json().catch(() => ({}))
@@ -349,7 +353,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
       return row(label, rs)
     })
     const firstRs = shown.filter(s => s.first && s.results[s.first]).map(s => ({ r: s.results[s.first as string], tp: s.tp_r }))
-    return { rows, first: row('★ Always take the first to form', firstRs) }
+    return { rows: rows.filter((r, i) => IN_USE.includes(CONFS[i][0]) || r.setups > 0), first: row('★ Always take the first to form', firstRs) }
   }, [shown])
   const best = stats.rows.filter(r => r.setups > 0).sort((a, b) => b.total - a.total)[0]
   const valid = setups.filter(s => s.valid)
@@ -431,7 +435,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
           <Fold id="byhand" plain force={!!editId} title={<span style={{ fontSize: 13.5 }}>Confirmations, results and note (to log by hand)</span>}
             summary={Object.keys(draft.results).length ? `${Object.keys(draft.results).length} ticked` : 'none ticked'}>
           <div style={{ display: 'grid', gap: 6 }}>
-            {CONFS.map(([k, label]) => {
+            {ACTIVE.map(([k, label]) => {
               const r = draft.results[k]
               return (
                 <div key={k} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8,
@@ -665,6 +669,8 @@ const TF_GROUPS: [string, string[]][] = [
   ['M15', ['octgd15', 'octgd215', 'cisd15']],
   ['M5', ['cisd5']],
 ]
+// the picker only offers the entries in use (hidden ones stay out of it)
+const PICK_GROUPS = TF_GROUPS.map(([tf, ks]): [string, string[]] => [tf, ks.filter(k => IN_USE.includes(k))]).filter(([, ks]) => ks.length)
 function TfPicker({ results, onSet }: { results: Record<string, Res>; onSet: (keys: string[], on: boolean) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -675,7 +681,7 @@ function TfPicker({ results, onSet }: { results: Record<string, Res>; onSet: (ke
     return () => document.removeEventListener('mousedown', close)
   }, [open])
   const state = (keys: string[]) => { const n = keys.filter(k => results[k]).length; return n === keys.length ? 'all' : n ? 'some' : 'none' }
-  const chosen = TF_GROUPS.filter(([, ks]) => state(ks) === 'all').map(([tf]) => tf)
+  const chosen = PICK_GROUPS.filter(([, ks]) => state(ks) === 'all').map(([tf]) => tf)
   return (
     <div ref={box} style={{ marginBottom: 8 }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
@@ -687,7 +693,7 @@ function TfPicker({ results, onSet }: { results: Record<string, Res>; onSet: (ke
         // opens in the page's flow, pushing the rows down, so it never hides the rows it ticks (user, 2026-11-24)
         <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, background: 'var(--card)',
           border: '1px solid var(--border)', borderRadius: 10, padding: 6 }}>
-          {TF_GROUPS.map(([tf, ks]) => {
+          {PICK_GROUPS.map(([tf, ks]) => {
             const st = state(ks)
             return (
               <label key={tf} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', borderRadius: 7, cursor: 'pointer',
@@ -700,8 +706,8 @@ function TfPicker({ results, onSet }: { results: Record<string, Res>; onSet: (ke
             )
           })}
           <div style={{ display: 'flex', gap: 6, marginLeft: 'auto', paddingLeft: 6 }}>
-            <button type="button" onClick={() => onSet(TF_GROUPS.flatMap(([, ks]) => ks), true)} style={{ ...pill(false), padding: '4px 10px', fontSize: 12 }}>All</button>
-            <button type="button" onClick={() => onSet(TF_GROUPS.flatMap(([, ks]) => ks), false)} style={{ ...pill(false), padding: '4px 10px', fontSize: 12 }}>Clear</button>
+            <button type="button" onClick={() => onSet(PICK_GROUPS.flatMap(([, ks]) => ks), true)} style={{ ...pill(false), padding: '4px 10px', fontSize: 12 }}>All</button>
+            <button type="button" onClick={() => onSet(PICK_GROUPS.flatMap(([, ks]) => ks), false)} style={{ ...pill(false), padding: '4px 10px', fontSize: 12 }}>Clear</button>
           </div>
         </div>
       )}
