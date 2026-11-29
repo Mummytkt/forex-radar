@@ -114,6 +114,23 @@ def resample(mins: list[tuple], tf: int) -> list[dict]:
 
 
 # ── The script's confirmations (f_forms), one timeframe ──────────────────────
+# A near-doji counts as either colour (owner, 2026-11-29): a body under 0.5 pip can be green on her FOREX.com chart and
+# red on this data (7 May 2020: the 07:00 WAT H1 candle closed 0.2 pip under its open here and hid her OCTGD).
+DOJI_PIPS = 0.5
+
+
+def _doji(k: dict) -> bool:
+    return abs(k["c"] - k["o"]) < DOJI_PIPS * (0.01 if k["o"] > 20 else 0.0001)
+
+
+def green(k: dict) -> bool:
+    return k["c"] > k["o"] or _doji(k)
+
+
+def red(k: dict) -> bool:
+    return k["c"] < k["o"] or _doji(k)
+
+
 def confirmations(cs: list[dict]) -> list[dict]:
     """Every PCL / Engulfing / OCTGD / CISD the script would flag on these candles, both directions.
     Each: {i, ct, pat, dir ('buy'/'sell'), close, touch (the wick at the POI = the SL), level}."""
@@ -123,10 +140,10 @@ def confirmations(cs: list[dict]) -> list[dict]:
     dn = up = None              # current run: [open, extreme, n]
     for i, k in enumerate(cs):
         o, h, l, c = k["o"], k["h"], k["l"], k["c"]
-        cbull, cbear = c > o, c < o
+        cbull, cbear = green(k), red(k)
         p = cs[i - 1] if i else None
-        pbull = bool(p) and p["c"] > p["o"]
-        pbear = bool(p) and p["c"] < p["o"]
+        pbull = bool(p) and green(p)
+        pbear = bool(p) and red(p)
         add = lambda pat, d, touch, lvl, lim=None: ev.append({"i": i, "ct": k["ct"], "pat": pat, "dir": d, "close": c,
                                                               "touch": touch, "level": lvl, "limit": lim})
         if p:
@@ -209,7 +226,7 @@ def octgd2(cs: list[dict], side: str, level: float, start: datetime, tol: float 
     Entry = their OC (the 1st's close = the 2nd's open) as a limit; SL = the pair's wick. Buys are the mirror."""
     buy = side == "buy"
     hit = lambda k: (k["l"] <= level + tol) if buy else (k["h"] >= level - tol)
-    with_trade = lambda k: (k["c"] > k["o"]) if buy else (k["c"] < k["o"])
+    with_trade = (green if buy else red)
     out, touch_no = [], 0
     for i, k in enumerate(cs):
         if k["ct"] <= start or not hit(k) or (i and cs[i - 1]["ct"] > start and hit(cs[i - 1])):
@@ -236,7 +253,7 @@ def pattern_start(cs: list[dict], e: dict) -> int:
     if e.get("s") is not None:
         return max(0, e["s"])
     if e["pat"] == "cisd" and e.get("limit") is not None:
-        against = (lambda k: k["c"] < k["o"]) if e["dir"] == "buy" else (lambda k: k["c"] > k["o"])
+        against = red if e["dir"] == "buy" else green
         for j in range(i - 1, max(-1, i - 1 - CIWIN - 10), -1):
             if against(cs[j]) and abs(cs[j]["o"] - e["limit"]) < 1e-9:
                 return j
@@ -250,7 +267,7 @@ def octgd_tag(cs: list[dict], side: str, level: float, c1: Optional[int], tol: f
         return None
     buy = side == "buy"
     hit = lambda k: (k["l"] <= level + tol) if buy else (k["h"] >= level - tol)
-    against = lambda k: (k["c"] < k["o"]) if buy else (k["c"] > k["o"])
+    against = (red if buy else green)
     rs = c1
     while rs - 1 >= 0 and against(cs[rs - 1]):
         rs -= 1
@@ -267,7 +284,7 @@ def void_points(cs: list[dict], side: str, level: float, start: datetime, tol: f
     Sells are the mirror. Other confirmations are not affected."""
     buy = side == "buy"
     hit = lambda k: (k["l"] <= level + tol) if buy else (k["h"] >= level - tol)
-    with_trade = lambda k: (k["c"] > k["o"]) if buy else (k["c"] < k["o"])
+    with_trade = (green if buy else red)
     t = next((i for i, k in enumerate(cs) if k["ct"] > start and hit(k)), None)
     if t is None:
         return []
@@ -293,8 +310,8 @@ def octgd3(cs: list[dict], side: str, level: float, start: datetime, tol: float 
     (the pair's highest wick). Buys are the mirror. The void rule is applied by run()."""
     buy = side == "buy"
     hit = lambda k: (k["l"] <= level + tol) if buy else (k["h"] >= level - tol)
-    against = lambda k: (k["c"] < k["o"]) if buy else (k["c"] > k["o"])
-    with_trade = lambda k: (k["c"] > k["o"]) if buy else (k["c"] < k["o"])
+    against = (red if buy else green)
+    with_trade = (green if buy else red)
     out, i, n = [], 0, len(cs)
     while i < n:
         if not against(cs[i]):
