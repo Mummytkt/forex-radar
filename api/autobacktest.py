@@ -319,6 +319,69 @@ def octgd3(cs: list[dict], side: str, level: float, start: datetime, tol: float 
     return out
 
 
+def play_px(mins: list[tuple], start_i: int, side: str, entry: float, sl: float, tp: float, be_r: float) -> dict:
+    """Like play(), but the TP is a fixed price (an M5 entry aiming at the H1 trade's TP). BE at be_r of its own risk."""
+    buy = side == "buy"
+    risk = abs(entry - sl)
+    be = entry + (be_r * risk if buy else -be_r * risk) if be_r else None
+    if be is not None and ((be >= tp) if buy else (be <= tp)):
+        be = None
+    stop, at_be = sl, False
+    for j in range(start_i, len(mins)):
+        ts, o, h, l, c = mins[j]
+        if (l <= stop) if buy else (h >= stop):
+            return {"outcome": "be" if at_be else "loss", "exit": ts, "j": j}
+        if (h >= tp) if buy else (l <= tp):
+            return {"outcome": "win", "exit": ts, "j": j}
+        if be is not None and not at_be and ((h >= be) if buy else (l <= be)):
+            stop, at_be = entry, True
+    return {"outcome": "open", "exit": None, "j": len(mins)}
+
+
+# M5 at the H1 limit (owner, 2026-11-29): once price reaches an H1 limit, the FIRST M5 confirmation (Engulfing, CISD
+# or OCTGD, whichever forms first) in the H1 zone (H1 limit to H1 SL) before that H1 candle closes is traded:
+# entry at the M5 candle's close, SL at the M5 pattern's wick, TP = the H1 trade's TP price, BE at be_r of its own risk.
+# After an M5 stop, any M5 confirmation in the zone is a re-entry, until the H1 level is invalid: an H1 candle closes
+# beyond the H1 SL, or the setup ends. R per trade: a win = the H1 TP distance in M5 risk, a loss = -1, BE = 0.
+M5_PATS = {"eng": "M5 Engulfing", "cisd": "M5 CISD", "octgd": "M5 OCTGD"}
+
+
+def m5_at_limit(mins, index, h1, m5, m5_found, side, limit, h1_sl, tp, filled, be_r, tol, until) -> dict:
+    buy = side == "buy"
+    h1_close = _bucket(filled, 60) + timedelta(hours=1)
+    lo, hi = (h1_sl - tol, limit + tol) if buy else (limit - tol, h1_sl + tol)
+    dead = next((k["ct"] for k in h1 if k["ct"] > filled and ((k["c"] < h1_sl - tol) if buy else (k["c"] > h1_sl + tol))), None)
+    stop_at = min(x for x in (dead, until) if x)
+    trades, after, last = [], filled, h1_close        # the first entry must form before that H1 candle closes
+    for e in m5_found:
+        if e["ct"] > last:
+            break
+        if not (e["pat"] in M5_PATS and e["dir"] == side and e["ct"] > after and lo <= e["touch"] <= hi):
+            continue
+        entry, sl = e["close"], e["touch"]
+        risk = abs(entry - sl)
+        if risk <= 0 or not ((tp > entry) if buy else (tp < entry)):
+            continue                     # the M5 close is already at or past the H1 TP: no trade
+        j0 = index.get(e["ct"])
+        if j0 is None:
+            j0 = next((j for j, m in enumerate(mins) if m[0] >= e["ct"]), len(mins))
+        r = play_px(mins, j0, side, entry, sl, tp, be_r)
+        r_tp = abs(tp - entry) / risk
+        t = {"pat": e["pat"], "time": e["ct"].isoformat(), "entry": round(entry, 5), "sl": round(sl, 5),
+             "tp": round(tp, 5), "r_tp": round(r_tp, 1), "outcome": r["outcome"],
+             "r": round(r_tp, 1) if r["outcome"] == "win" else -1.0 if r["outcome"] == "loss" else 0.0,
+             "exit": r["exit"].isoformat() if r["exit"] else None}
+        if e["pat"] == "octgd":
+            t["tag"] = octgd_tag(m5, side, limit, e.get("s"), tol)
+        trades.append(t)
+        if r["outcome"] != "loss":
+            break
+        after, last = r["exit"], stop_at    # re-entry: any M5 confirmation in the zone until the H1 level is invalid
+    return {"trades": trades, "r": round(sum(t["r"] for t in trades), 1),
+            "first": trades[0]["pat"] if trades else None,
+            "invalid_at": dead.isoformat() if dead else None}
+
+
 def play_limit(mins, j0, side, limit, sl, tp_r, be_r, cancel_at):
     """A limit order from minute j0: filled when price comes back to it, cancelled if price reaches the TP first or
     the setup ends (cancel_at) before the fill. Then played like play()."""
@@ -447,7 +510,10 @@ def run(pair: str, side: str, level: float, start: datetime, cache: str, tp_r: f
             if r["outcome"] == "cancelled":
                 free_at = r["exit"]
                 continue                     # never filled: not a take
+            m5 = (m5_at_limit(mins, index, frames[60], frames[5], found[5], side, entry, e["touch"], r["tp"], r["filled"], be_r, tol, until)
+                  if KEYS[key][0] == 60 and r.get("filled") else None)
             trades.append({"time": e["ct"].isoformat(), "entry": round(entry, 5), "sl": round(e["touch"], 5), "tag": e.get("tag"),
+                           **({"m5": m5} if m5 is not None else {}),
                            "from": frames[KEYS[key][0]][pattern_start(frames[KEYS[key][0]], e)]["t"].isoformat(),
                            "tp": round(r["tp"], 5), "outcome": r["outcome"], "limit": use_limit,
                            "filled": r["filled"].isoformat() if r.get("filled") else None,

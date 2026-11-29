@@ -342,7 +342,9 @@ def auto_check(request: Request, body: AutoBody):
         # each result keeps when it triggered and when it ended, so the journal can say how long it held (2026-11-25)
         results = {k: dict({"outcome": v["outcome"], "takes": v["takes"], "entered": v.get("entered"),
                             "exit": (v.get("trades") or [{}])[-1].get("exit"),
-                            **({"tag": v["trades"][0]["tag"]} if (v.get("trades") or [{}])[0].get("tag") else {})},
+                            **({"tag": v["trades"][0]["tag"]} if (v.get("trades") or [{}])[0].get("tag") else {}),
+                            # M5 at the H1 limit: one entry per H1 fill (owner, 2026-11-29)
+                            **({"m5": [t["m5"] for t in v["trades"] if "m5" in t]} if any("m5" in t for t in v.get("trades") or []) else {})},
                            **({"after_tp": True} if v.get("after_tp") else {}))
                    for k, v in res["results"].items() if k in keys and v["outcome"] in OUTCOMES}
         first = res["first"] if res["first"] in results else (next(iter(results)) if len(results) == 1 else None)

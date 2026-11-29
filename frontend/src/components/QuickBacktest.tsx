@@ -20,7 +20,14 @@ function api(path: string, opts: RequestInit = {}) {
 }
 
 type Outcome = 'win' | 'be' | 'loss'
-interface Res { outcome: Outcome | ''; takes: number; after_tp?: boolean; entered?: string; exit?: string; tag?: string }   // '' only in the form: ticked, result not picked yet
+// M5 at the H1 limit (owner, 2026-11-29): the first M5 confirmation in the H1 zone before the H1 candle closes, then
+// re-entries with any M5 confirmation until the H1 level is invalid. TP = the H1 trade's TP; r = R made (win = r_tp).
+interface M5Trade { pat: string; time: string; entry: number; sl: number; tp: number; r_tp: number; outcome: string; r: number; exit: string | null; tag?: string | null }
+interface M5Chain { trades: M5Trade[]; r: number; first: string | null; invalid_at?: string | null }
+const M5_NAME: Record<string, string> = { eng: 'M5 Engulfing', cisd: 'M5 CISD', octgd: 'M5 OCTGD' }
+const m5R = (r: Res) => (r.m5 || []).reduce((a, c) => a + c.r, 0)
+const fmtR1 = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}R`
+interface Res { outcome: Outcome | ''; takes: number; after_tp?: boolean; entered?: string; exit?: string; tag?: string; m5?: M5Chain[] }   // '' only in the form: ticked, result not picked yet
 interface Setup {
   id: number; pair: string; date: string; side: 'buy' | 'sell'; range_type: 'inside' | 'opposite'; valid: boolean
   results: Record<string, Res>; first: string | null; tp_r: number; note: string
@@ -119,7 +126,7 @@ function DateDMY({ value, onChange }: { value: string; onChange: (iso: string) =
 
 // ---- Auto-check (2026-11-23): she gives the POI box and when the watch starts; the server finds every confirmation
 // with the Entry Confirmations script's rules on real minute candles and plays each trade (api/autobacktest.py)
-interface AutoTrade { tag?: string | null; time: string; entry: number; sl: number; tp: number; outcome: string; exit: string | null; limit?: boolean; filled?: string | null }
+interface AutoTrade { tag?: string | null; time: string; entry: number; sl: number; tp: number; outcome: string; exit: string | null; limit?: boolean; filled?: string | null; m5?: M5Chain }
 interface AutoRes { results: Record<string, { outcome: string; takes: number; trades: AutoTrade[]; after_tp?: boolean }>; first: string | null; first_tp_at?: string | null
   poi_failed_at: string | null; watched_until: string; trigger_date?: string; setup_end?: string; end_reason?: string; armed_at?: string | null; note: string }
 
@@ -213,7 +220,19 @@ function AutoCheck({ draft, onSaved, onRead, onReviewed }: { draft: Draft; onSav
                   {(() => { const tf = k.endsWith('5') && k !== 'cisd5' ? 15 : k === 'cisd5' ? 5 : 60
                     return `${tf === 60 ? 'H1' : tf === 15 ? 'M15' : 'M5'} candle ${when(new Date(new Date(t.time).getTime() - tf * 60000).toISOString())}` })()} {t.limit ? `limit ${t.entry}${t.filled ? ` (filled ${when(t.filled)})` : ''}` : `entry ${t.entry}`} SL {t.sl} TP {t.tp}{' '}
                   <b style={{ color: col(t.outcome) }}>{t.outcome.toUpperCase()}</b>{t.exit ? ` (${when(t.exit)})` : ''}
-                  {t.exit && <b style={{ color: 'var(--text-primary)' }}>{` · held ${heldFor(t.filled || t.time, t.exit)}`}</b>}</span>
+                  {t.exit && <b style={{ color: 'var(--text-primary)' }}>{` · held ${heldFor(t.filled || t.time, t.exit)}`}</b>}
+                  {t.m5 && (
+                    <div style={{ margin: '2px 0 4px 14px', color: 'var(--text-secondary)' }}>
+                      M5 at the limit:{' '}
+                      {t.m5.trades.length ? <>
+                        {t.m5.trades.map((m, x) => (
+                          <span key={x}>{x ? ' → re-entry ' : ''}{M5_NAME[m.pat] || m.pat}{m.tag ? ` (${m.tag})` : ''} {when(new Date(new Date(m.time).getTime() - 5 * 60000).toISOString())} entry {m.entry} SL {m.sl} (TP = {m.r_tp}R){' '}
+                            <b style={{ color: col(m.outcome) }}>{m.outcome.toUpperCase()} {fmtR1(m.r)}</b></span>
+                        ))}
+                        {' · '}<b style={{ color: 'var(--text-primary)' }}>total {fmtR1(t.m5.r)}</b>
+                      </> : <span style={{ color: 'var(--text-muted)' }}>no M5 confirmation in the zone before the H1 candle closed</span>}
+                    </div>
+                  )}</span>
               ))}
             </div>
           ))}
@@ -528,6 +547,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
               </tbody>
             </table>
           </div>
+          <M5Table setups={shown} h1={stats.rows} />
         </Fold>
 
         {/* ---------- monthly review (user, 2026-11-24) ---------- */}
@@ -574,7 +594,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
                       const r = s.results[k]
                       const c = OUT.find(o => o[0] === r.outcome)?.[2] ?? 'var(--text-muted)'
                       return <span key={k} style={{ padding: '2px 7px', borderRadius: 6, fontSize: 12, fontWeight: 700, border: `1px solid ${c}`, color: c }}>
-                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}</span>
+                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}</span>
                     })}
                   </div>
                   <SetupPictures setup={s} />
@@ -625,7 +645,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
                     return (
                       <span key={k} style={{ padding: '2px 7px', borderRadius: 6, fontWeight: 700, border: `1px solid ${c}`, color: c,
                         background: s.first === k ? 'color-mix(in srgb, #eab308 15%, transparent)' : 'transparent' }}>
-                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}
+                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}
                       </span>
                     )
                   })}
@@ -1232,4 +1252,56 @@ const stepBtn: React.CSSProperties = {
 const iconBtn: React.CSSProperties = {
   width: 26, height: 26, display: 'grid', placeItems: 'center', borderRadius: 6, border: '1px solid var(--border)',
   background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer',
+}
+
+// How the M5 entries did at the H1 limits (owner, 2026-11-29): only auto-checked setups have this
+function M5Table({ setups, h1 }: { setups: Setup[]; h1: { label: string; total: number }[] }) {
+  const rows = ACTIVE.map(([k, label]) => {
+    const chains = setups.flatMap(s => s.results[k]?.m5 || [])
+    const trades = chains.flatMap(c => c.trades)
+    const n = (o: string) => trades.filter(t => t.outcome === o).length
+    const pats = Object.keys(M5_NAME).map(p => {
+      const ts = trades.filter(t => t.pat === p)
+      return { p, n: ts.length, r: ts.reduce((a, t) => a + t.r, 0), first: chains.filter(c => c.first === p).length }
+    }).filter(x => x.n)
+    return { k, label, fills: chains.length, formed: chains.filter(c => c.trades.length).length, trades: trades.length,
+      win: n('win'), be: n('be'), loss: n('loss'), r: trades.reduce((a, t) => a + t.r, 0), h1r: h1.find(r => r.label === label)?.total ?? 0, pats }
+  }).filter(r => r.fills)
+  if (!rows.length) return null
+  const rc = (v: number) => v > 0 ? 'var(--bullish)' : v < 0 ? 'var(--bearish)' : 'var(--text-secondary)'
+  const td: React.CSSProperties = { padding: '6px 8px', textAlign: 'right' }
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 2 }}>M5 entries at the H1 limit</div>
+      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+        When price reached the H1 limit: the first M5 Engulfing, CISD or OCTGD in the H1 zone before that H1 candle closed, entered at the M5 close, SL at its wick, TP at the H1 TP. After an M5 stop, any M5 confirmation re-enters until an H1 candle closes beyond the H1 SL. Auto-checked setups only.
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr style={{ color: 'var(--text-muted)', fontSize: 11.5, textAlign: 'right' }}>
+              <th style={{ textAlign: 'left', padding: '6px 8px' }}>H1 entry</th>
+              <th style={td}>H1 fills</th><th style={td}>M5 formed</th><th style={td}>M5 trades</th><th style={td}>Win</th><th style={td}>BE</th>
+              <th style={td}>Loss</th><th style={td}>Win %</th><th style={td}>M5 total R</th><th style={td}>H1 total R</th>
+              <th style={{ textAlign: 'left', padding: '6px 8px' }}>By M5 pattern</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.k} style={{ borderTop: '1px solid var(--border)' }}>
+                <td style={{ padding: '6px 8px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>{r.label}</td>
+                <td style={td}>{r.fills}</td><td style={td}>{r.formed}</td><td style={td}>{r.trades}</td>
+                <td style={td}>{r.win}</td><td style={td}>{r.be}</td><td style={td}>{r.loss}</td>
+                <td style={td}>{r.trades ? Math.round(r.win / r.trades * 100) : 0}%</td>
+                <td style={{ ...td, fontWeight: 800, color: rc(r.r) }}>{fmtR1(r.r)}</td>
+                <td style={{ ...td, color: rc(r.h1r) }}>{fmtR1(r.h1r)}</td>
+                <td style={{ padding: '6px 8px', fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                  {r.pats.map(x => `${M5_NAME[x.p].replace('M5 ', '')} ${x.n} (${fmtR1(x.r)}, first ${x.first})`).join(' · ') || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
 }
