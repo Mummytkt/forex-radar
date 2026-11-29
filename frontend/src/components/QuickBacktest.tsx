@@ -37,6 +37,20 @@ const LABEL = Object.fromEntries(CONFS)
 // The rest are hidden, not deleted: add a key back here to unhide it. Old saved results still show.
 const IN_USE = ['eng', 'octgd1']
 const ACTIVE = CONFS.filter(([k]) => IN_USE.includes(k))
+// Logged results show only the entries in use too (owner, 2026-11-29). The hidden ones stay saved on the
+// server; a setup that only had hidden entries drops out of view. ★ first moves to the earliest shown entry.
+function onlyInUse(list: Setup[]): Setup[] {
+  return list.flatMap(s => {
+    const all = Object.keys(s.results)
+    const results = Object.fromEntries(Object.entries(s.results).filter(([k]) => IN_USE.includes(k)))
+    const ks = Object.keys(results)
+    if (all.length && !ks.length) return []
+    if (ks.length === all.length) return [s]
+    const timed = ks.filter(k => results[k].entered).sort((a, b) => results[a].entered!.localeCompare(results[b].entered!))
+    const first = s.first && ks.includes(s.first) ? s.first : timed[0] ?? (ks.length === 1 ? ks[0] : null)
+    return [{ ...s, results, first }]
+  })
+}
 const SHORT: Record<string, string> = { pcl: 'PCL', eng: 'EG', octgd1: 'OCTGD', octgd2: 'OCTGD 2', octgd3: 'OCTGD (old 3)', octgd315: 'M15 OCTGD (old 3)', cisd: 'H1 CISD', octgd15: 'M15 OCTGD', octgd215: 'M15 OCTGD 2', cisd15: 'M15 CISD', cisd5: 'M5 CISD' }
 const OUT: [Outcome, string, string][] = [['win', 'Win', 'var(--bullish)'], ['be', 'BE', '#eab308'], ['loss', 'Loss', 'var(--bearish)']]
 const LAST_KEY = 'mbp_qbt_last'   // remembers the date / pair / range of the last saved setup
@@ -279,9 +293,10 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
   const [reading, setReading] = useState<Setup | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)   // open this setup's page once the list has it
 
+  const rawRef = useRef<Setup[]>([])   // the setups as saved, hidden entries included
   const load = useCallback(async () => {
     const r = await api('/api/quick-bt')
-    if (r.ok) setSetups((await r.json()).setups)
+    if (r.ok) { const raw: Setup[] = (await r.json()).setups; rawRef.current = raw; setSetups(onlyInUse(raw)) }
     setLoading(false)
   }, [])
   useEffect(() => { load() }, [load])
@@ -311,6 +326,14 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
     if (!first && keys.length === 1) first = keys[0]
     return { ...d, results, first }
   })
+  // editing keeps the hidden entries' saved results (they are only out of view)
+  const withHidden = (d: typeof draft) => {
+    const raw = editId ? rawRef.current.find(x => x.id === editId) : null
+    if (!raw) return d
+    const hidden = Object.fromEntries(Object.entries(raw.results).filter(([k]) => !IN_USE.includes(k)))
+    const first = d.first ?? (raw.first && !IN_USE.includes(raw.first) ? raw.first : null)
+    return { ...d, results: { ...hidden, ...d.results }, first }
+  }
   const save = async () => {
     if (!draft.date) return setMsg('Pick the date')
     if (!draft.side) return setMsg('Pick Buy or Sell')
@@ -320,7 +343,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
     if (formed.length > 1 && !draft.first) return setMsg('Star the confirmation that formed first')
     setSaving(true); setMsg('')
     const r = await api(editId ? `/api/quick-bt/${editId}` : '/api/quick-bt',
-      { method: editId ? 'PUT' : 'POST', body: JSON.stringify(draft) })
+      { method: editId ? 'PUT' : 'POST', body: JSON.stringify(withHidden(draft)) })
     setSaving(false)
     if (!r.ok) { setMsg((await r.json().catch(() => ({}))).detail || 'Could not save'); return }
     try { localStorage.setItem(LAST_KEY, JSON.stringify({ pair: draft.pair, date: draft.date, range_type: draft.range_type })) } catch { /* private mode */ }
@@ -353,7 +376,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
       return row(label, rs)
     })
     const firstRs = shown.filter(s => s.first && s.results[s.first]).map(s => ({ r: s.results[s.first as string], tp: s.tp_r }))
-    return { rows: rows.filter((r, i) => IN_USE.includes(CONFS[i][0]) || r.setups > 0), first: row('★ Always take the first to form', firstRs) }
+    return { rows: rows.filter((_, i) => IN_USE.includes(CONFS[i][0])), first: row('★ Always take the first to form', firstRs) }
   }, [shown])
   const best = stats.rows.filter(r => r.setups > 0).sort((a, b) => b.total - a.total)[0]
   const valid = setups.filter(s => s.valid)
