@@ -199,6 +199,8 @@ function AutoCheck({ draft, onSaved, onRead, onReviewed }: { draft: Draft; onSav
         <button onClick={go} disabled={busy} style={{ ...pill(true), display: 'flex', alignItems: 'center', gap: 6 }}>
           {busy ? <Loader2 size={14} className="spin" /> : <Wand2 size={14} />} {busy ? 'Checking…' : 'Check and save'}
         </button>
+        {!draft.valid && <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--bearish)' }}>
+          ⚠ "Setup valid" is unticked: this setup will be saved as NOT counted</span>}
       </div>
       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
         The date is only where the search starts: after each check it moves by itself to the day the ★ first trade triggered (and the setup is saved under that day), so you only change it when you jump ahead. Type the level you watch (an OC: the first candle&apos;s close; a V: its level). Watching starts by itself once a whole H4 candle has moved away from your level. It checks only the confirmations you tick below (none ticked = all of them), finds each one whose wick reaches the line and trades it at TP 3R / BE 2R with your retakes. ★ first is the trade you&apos;d really take; the others keep being checked after its TP (marked &quot;after TP&quot;) until an H4 candle closes beyond the line, so each confirmation gets its own win rate.
@@ -622,6 +624,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
                         <ChevronDown size={15} color="var(--text-muted)" style={{ transition: 'transform 0.15s', transform: open ? 'none' : 'rotate(-90deg)' }} />
                         <b style={{ fontSize: 14, color: 'var(--text-primary)' }}>{monthName(ym)}</b>
                         <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{list.length} setup{list.length === 1 ? '' : 's'}</span>
+                        {list.some(x => !x.valid) && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--bearish)' }}>{list.filter(x => !x.valid).length} not counted</span>}
                         <span style={{ fontSize: 12.5, marginLeft: 'auto', display: 'flex', gap: 10 }}>
                           <span style={{ color: 'var(--bullish)', fontWeight: 700 }}>{w}W</span>
                           <span style={{ color: 'var(--bearish)', fontWeight: 700 }}>{l}L</span>
