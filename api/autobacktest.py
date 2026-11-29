@@ -363,6 +363,7 @@ def play_px(mins: list[tuple], start_i: int, side: str, entry: float, sl: float,
 # beyond the H1 LIMIT (like an H4 close beyond the POI; the H1 SL isn't used, owner 2026-11-29), or the setup ends. R per trade: a win = the H1 TP distance in M5 risk, a loss = -1, BE = 0.
 M5_PATS = {"eng": "M5 Engulfing", "cisd": "M5 CISD", "octgd": "M5 OCTGD"}
 M5_BE_R = 5.0
+M5_ON = False   # paused by the owner (2026-11-29): get the H1 record right first; True brings it back
 
 
 def m5_at_limit(mins, index, h1, m5, m5_found, side, limit, h1_sl, tp, filled, tol, until, be_r: float = M5_BE_R) -> dict:
@@ -530,7 +531,7 @@ def run(pair: str, side: str, level: float, start: datetime, cache: str, tp_r: f
                 free_at = r["exit"]
                 continue                     # never filled: not a take
             m5 = (m5_at_limit(mins, index, frames[60], frames[5], found[5], side, entry, e["touch"], r["tp"], r["filled"], tol, until)
-                  if KEYS[key][0] == 60 and r.get("filled") else None)
+                  if M5_ON and KEYS[key][0] == 60 and r.get("filled") else None)
             trades.append({"time": e["ct"].isoformat(), "entry": round(entry, 5), "sl": round(e["touch"], 5), "tag": e.get("tag"),
                            **({"m5": m5} if m5 is not None else {}),
                            "from": frames[KEYS[key][0]][pattern_start(frames[KEYS[key][0]], e)]["t"].isoformat(),

@@ -25,6 +25,7 @@ type Outcome = 'win' | 'be' | 'loss'
 interface M5Trade { pat: string; time: string; entry: number; sl: number; tp: number; r_tp: number; outcome: string; r: number; exit: string | null; tag?: string | null }
 interface M5Chain { trades: M5Trade[]; r: number; first: string | null; invalid_at?: string | null }
 const M5_NAME: Record<string, string> = { eng: 'M5 Engulfing', cisd: 'M5 CISD', octgd: 'M5 OCTGD' }
+const SHOW_M5 = false   // M5 at the H1 limit: paused by the owner (2026-11-29) until the H1 record is right
 const m5R = (r: Res) => (r.m5 || []).reduce((a, c) => a + c.r, 0)
 const fmtR1 = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}R`
 interface Res { outcome: Outcome | ''; takes: number; after_tp?: boolean; entered?: string; exit?: string; tag?: string; m5?: M5Chain[] }   // '' only in the form: ticked, result not picked yet
@@ -221,7 +222,7 @@ function AutoCheck({ draft, onSaved, onRead, onReviewed }: { draft: Draft; onSav
                     return `${tf === 60 ? 'H1' : tf === 15 ? 'M15' : 'M5'} candle ${when(new Date(new Date(t.time).getTime() - tf * 60000).toISOString())}` })()} {t.limit ? `limit ${t.entry}${t.filled ? ` (filled ${when(t.filled)})` : ''}` : `entry ${t.entry}`} SL {t.sl} TP {t.tp}{' '}
                   <b style={{ color: col(t.outcome) }}>{t.outcome.toUpperCase()}</b>{t.exit ? ` (${when(t.exit)})` : ''}
                   {t.exit && <b style={{ color: 'var(--text-primary)' }}>{` · held ${heldFor(t.filled || t.time, t.exit)}`}</b>}
-                  {t.m5 && (
+                  {SHOW_M5 && t.m5 && (
                     <div style={{ margin: '2px 0 4px 14px', color: 'var(--text-secondary)' }}>
                       M5 at the limit:{' '}
                       {t.m5.trades.length ? <>
@@ -547,7 +548,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
               </tbody>
             </table>
           </div>
-          <M5Table setups={shown} h1={stats.rows} />
+          {SHOW_M5 && <M5Table setups={shown} h1={stats.rows} />}
         </Fold>
 
         {/* ---------- monthly review (user, 2026-11-24) ---------- */}
@@ -594,7 +595,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
                       const r = s.results[k]
                       const c = OUT.find(o => o[0] === r.outcome)?.[2] ?? 'var(--text-muted)'
                       return <span key={k} style={{ padding: '2px 7px', borderRadius: 6, fontSize: 12, fontWeight: 700, border: `1px solid ${c}`, color: c }}>
-                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}</span>
+                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{SHOW_M5 && r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}</span>
                     })}
                   </div>
                   <SetupPictures setup={s} />
@@ -645,7 +646,7 @@ export default function QuickBacktest({ tabs }: { tabs?: React.ReactNode }) {
                     return (
                       <span key={k} style={{ padding: '2px 7px', borderRadius: 6, fontWeight: 700, border: `1px solid ${c}`, color: c,
                         background: s.first === k ? 'color-mix(in srgb, #eab308 15%, transparent)' : 'transparent' }}>
-                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}
+                        {s.first === k && '★ '}{SHORT[k]} {r.outcome === 'win' ? 'W' : r.outcome === 'be' ? 'BE' : 'L'}{r.takes > 1 ? ` ×${r.takes}` : ''}{r.after_tp ? ' · after TP' : ''}{SHOW_M5 && r.m5 ? ` · M5 ${r.m5.some(c => c.trades.length) ? fmtR1(m5R(r)) : 'none'}` : ''}
                       </span>
                     )
                   })}
