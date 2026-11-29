@@ -217,7 +217,12 @@ async def main(dry_run: bool = False) -> None:
         name="30-minutes-before high-impact news reminders",
         misfire_grace_time=240,
     )
-    scheduler.add_job(
+    # Owner, 2026-11-29: on the assistant bot only the Morning Brief (with its AI and market news) and the
+    # market news alerts run. Paused until she asks: job digest, LinkedIn coach (and its flyer prompts),
+    # routine nudges, job checklist, LinkedIn review, evening "did you post?" check. Set False to bring them back.
+    ASSISTANT_PAUSED = True
+    if not ASSISTANT_PAUSED:
+      scheduler.add_job(
         run_job_digest,
         "cron",
         hour=7, minute=30,   # 08:30 WAT: after the school run, she applies through the morning (owner, 2026-11-19)
@@ -230,7 +235,7 @@ async def main(dry_run: bool = False) -> None:
     # review Sunday 18:10 WAT. Server times are UTC; 12:05 avoids the 12:00 H4 close.
     from alerts.linkedin_coach import run_linkedin_slot, run_linkedin_review
     # Moved 2026-11-23 to fit the owner's daily routine: post 07:00, comment/connect 12:00, evening 19:00 WAT
-    for slot, hh, mm in (("morning", 6, 0), ("afternoon", 11, 1), ("evening", 18, 0)):
+    for slot, hh, mm in (() if ASSISTANT_PAUSED else (("morning", 6, 0), ("afternoon", 11, 1), ("evening", 18, 0))):
         scheduler.add_job(
             run_linkedin_slot, "cron", hour=hh, minute=mm,
             kwargs={"db_path": config.db_path, "config": config, "slot": slot},
@@ -239,7 +244,7 @@ async def main(dry_run: bool = False) -> None:
     # Morning Brief (owner request 2026-11-22): world/Nigeria news, word of the day, viral-post searches.
     # 06:10 UTC = 07:10 WAT, evening check 18:30 UTC = 19:30 WAT. Not paused with the job hunt.
     from alerts.morning_brief import run_morning_brief
-    for bid, hh, mm, ev in (("morning_brief", 5, 0, False), ("evening_check", 18, 30, True)):   # brief 06:00 WAT
+    for bid, hh, mm, ev in (("morning_brief", 5, 0, False),) + (() if ASSISTANT_PAUSED else (("evening_check", 18, 30, True),)):   # brief 06:00 WAT
         scheduler.add_job(
             run_morning_brief, "cron", hour=hh, minute=mm,
             kwargs={"db_path": config.db_path, "config": config, "evening": ev},
@@ -252,7 +257,7 @@ async def main(dry_run: bool = False) -> None:
                       max_instances=1, coalesce=True)
     # The owner's daily routine (2026-11-23): one nudge per block, see alerts/routine.py
     from alerts.routine import run_routine, SLOTS as ROUTINE_SLOTS
-    for slot, hh, mm, _ in ROUTINE_SLOTS:
+    for slot, hh, mm, _ in (() if ASSISTANT_PAUSED else ROUTINE_SLOTS):
         scheduler.add_job(
             run_routine, "cron", hour=hh, minute=mm,
             kwargs={"db_path": config.db_path, "config": config, "slot": slot},
@@ -269,12 +274,14 @@ async def main(dry_run: bool = False) -> None:
     scheduler.add_job(run_prefetch, "interval", minutes=1, kwargs={"config": config}, id="candle_prefetch",
                       name="EURUSD minute candles download", misfire_grace_time=60, max_instances=1, coalesce=True)
     from alerts.job_checklist import run_checklist_nudge
-    scheduler.add_job(
+    if not ASSISTANT_PAUSED:
+      scheduler.add_job(
         run_checklist_nudge, "cron", hour=15, minute=2,     # 16:02 WAT, only when steps are left
         kwargs={"db_path": config.db_path, "config": config},
         id="job_checklist_nudge", name="Owner's job checklist nudge", misfire_grace_time=3 * 3600,
     )
-    scheduler.add_job(
+    if not ASSISTANT_PAUSED:
+      scheduler.add_job(
         run_linkedin_review, "cron", day_of_week="sun", hour=17, minute=10,
         kwargs={"db_path": config.db_path, "config": config},
         id="linkedin_review", name="Owner's LinkedIn weekly review", misfire_grace_time=6 * 3600,

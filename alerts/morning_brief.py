@@ -320,7 +320,7 @@ def brief_text(world: list[dict], nigeria: list[dict], d: date) -> str:
     lines += [f"• {_e(label)} on X: <a href=\"{_e(x_search_url(q, n, since))}\">last 24h</a> · "
               f"<a href=\"{_e(x_search_url(q, n * 3, week))}\">this week</a>" for label, q, n in X_SEARCHES]
     lines += [f"• <a href=\"{TIKTOK_TRENDS}\">TikTok trends</a> (Creative Center: pick country + 7 days)",
-              "", f"👗 <b>Style House today:</b> {_e(_niche(d))} · /style for prompts · /plan for the week",
+              # Style House line paused (owner, 2026-11-29): f"👗 <b>Style House today:</b> {_e(_niche(d))} · /style …"
               "", f"🎙 <b>Today's drill</b>\n{_e(DRILLS[d.toordinal() % len(DRILLS)])}",
               "", "<i>Study why a post worked (first line, feeling, format), then tell your own true version.</i>"]
     if world or nigeria:
