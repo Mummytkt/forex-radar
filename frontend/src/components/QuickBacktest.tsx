@@ -1274,7 +1274,7 @@ function M5Table({ setups, h1 }: { setups: Setup[]; h1: { label: string; total: 
     <div style={{ marginTop: 14 }}>
       <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 2 }}>M5 entries at the H1 limit</div>
       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
-        When price reached the H1 limit: the first M5 Engulfing, CISD or OCTGD in the H1 zone before that H1 candle closed, entered at the M5 close, SL at its wick, TP at the H1 TP. After an M5 stop, any M5 confirmation re-enters until an H1 candle closes beyond the H1 SL. Auto-checked setups only.
+        When price reached the H1 limit: the first M5 Engulfing, CISD or OCTGD in the H1 zone before that H1 candle closed, entered at the M5 close, SL at its wick, TP at the H1 TP. After an M5 stop, any M5 confirmation re-enters until an H1 candle closes beyond the H1 limit. Auto-checked setups only.
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

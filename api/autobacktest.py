@@ -343,7 +343,7 @@ def play_px(mins: list[tuple], start_i: int, side: str, entry: float, sl: float,
 # entry at the M5 candle's close, SL at the M5 pattern's wick, TP = the H1 trade's TP price, BE at 5R of its own risk
 # (M5_BE_R, owner 2026-11-29; a TP closer than 5R has no BE).
 # After an M5 stop, any M5 confirmation in the zone is a re-entry, until the H1 level is invalid: an H1 candle closes
-# beyond the H1 SL, or the setup ends. R per trade: a win = the H1 TP distance in M5 risk, a loss = -1, BE = 0.
+# beyond the H1 LIMIT (like an H4 close beyond the POI; the H1 SL isn't used, owner 2026-11-29), or the setup ends. R per trade: a win = the H1 TP distance in M5 risk, a loss = -1, BE = 0.
 M5_PATS = {"eng": "M5 Engulfing", "cisd": "M5 CISD", "octgd": "M5 OCTGD"}
 M5_BE_R = 5.0
 
@@ -352,7 +352,7 @@ def m5_at_limit(mins, index, h1, m5, m5_found, side, limit, h1_sl, tp, filled, t
     buy = side == "buy"
     h1_close = _bucket(filled, 60) + timedelta(hours=1)
     lo, hi = (h1_sl - tol, limit + tol) if buy else (limit - tol, h1_sl + tol)
-    dead = next((k["ct"] for k in h1 if k["ct"] > filled and ((k["c"] < h1_sl - tol) if buy else (k["c"] > h1_sl + tol))), None)
+    dead = next((k["ct"] for k in h1 if k["ct"] > filled and ((k["c"] < limit - tol) if buy else (k["c"] > limit + tol))), None)
     stop_at = min(x for x in (dead, until) if x)
     trades, after, last = [], filled, h1_close        # the first entry must form before that H1 candle closes
     for e in m5_found:
