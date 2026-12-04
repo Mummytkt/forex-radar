@@ -1,0 +1,497 @@
+//@version=6
+// ─────────────────────────────────────────────────────────────────────────────
+// MummyTKT — Aligned Breakouts (standalone, for testing) · 2026-12-04
+//
+// The most recent breakout on Monthly, Weekly, Daily and H4. A breakout = a candle BODY closing
+// beyond an A-shape (up) or V-shape (down) level, external OR internal: the Bias Pointer's own
+// structure engine, run on each timeframe. OC breaks don't count.
+//
+// Alert when H4 breaks and the last break on Weekly and Daily is the same way:
+//   4TF = Monthly agrees too, 3TF = Monthly's last break is the other way.
+// Sells: until Monthly breaks up, it waits for Weekly down, then Daily down (while Weekly stays
+// down), then the H4 break down = alert. Buys are the mirror.
+//
+// Put it on an H4 chart (or lower). The table (top right) shows each timeframe's last break.
+// Alerts: create one alert on this indicator with "Any alert() function call".
+// ─────────────────────────────────────────────────────────────────────────────
+
+indicator("MummyTKT — Aligned Breakouts", overlay = true, max_lines_count = 100, max_labels_count = 300, max_bars_back = 5000)
+
+const string G_TF = "1 · Timeframes"
+const string G_LN = "2 · Lines"
+const string G_TB = "3 · Table"
+const string G_AL = "4 · Alerts"
+
+string tf_m  = input.timeframe("1M", "Monthly", group = G_TF)
+string tf_w  = input.timeframe("1W", "Weekly", group = G_TF)
+string tf_d  = input.timeframe("1D", "Daily", group = G_TF)
+string tf_h  = input.timeframe("240", "H4", group = G_TF)
+
+bool   ln_on = input.bool(true, "Show each timeframe's last broken level", group = G_LN)
+color  c_bull = input.color(#22c55e, "Bullish", group = G_LN, inline = "c")
+color  c_bear = input.color(#ef4444, "Bearish", group = G_LN, inline = "c")
+bool   mk_on = input.bool(true, "Mark alerts on the chart", group = G_LN)
+
+string tb_pos = input.string("Top right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = G_TB)
+string tb_sz  = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal"], group = G_TB)
+
+bool   al_4 = input.bool(true, "Alert 4TF (Monthly, Weekly, Daily, H4)", group = G_AL)
+bool   al_3 = input.bool(true, "Alert 3TF (Weekly, Daily, H4; Monthly the other way)", group = G_AL)
+
+// A break: a wick beyond the level (default) or a body close
+f_cu(bool w) =>
+    w ? high : close
+f_cd(bool w) =>
+    w ? low : close
+
+// High / low of the daily candle i bars back: body top / bottom, or wick.
+f_bh(int i, bool bd) =>
+    bd ? math.max(open[i], close[i]) : high[i]
+f_bl(int i, bool bd) =>
+    bd ? math.min(open[i], close[i]) : low[i]
+
+f_lowest(int from_bar, bool bd) =>
+    float m = f_bl(0, bd)
+    int mb = bar_index
+    int n = math.min(bar_index - from_bar, 1500)
+    for i = 0 to n
+        if f_bl(i, bd) < m
+            m := f_bl(i, bd)
+            mb := bar_index - i
+    [m, mb]
+
+f_highest(int from_bar, bool bd) =>
+    float m = f_bh(0, bd)
+    int mb = bar_index
+    int n = math.min(bar_index - from_bar, 1500)
+    for i = 0 to n
+        if f_bh(i, bd) > m
+            m := f_bh(i, bd)
+            mb := bar_index - i
+    [m, mb]
+
+f_bt(int b) =>
+    time[bar_index - b]
+// keep enough history of time for f_bt (a structure point can be far back on Daily replays)
+max_bars_back(time, 2000)
+
+type Layer
+    string dir = "none"
+    float  hi = na
+    int    hi_bar = na
+    int    hi_t = na
+    float  lo = na
+    int    lo_bar = na
+    int    lo_t = na
+    bool   hi_fixed = false
+    bool   lo_fixed = false
+    float  pb_hi = na
+    float  pb_lo = na
+
+method set_hi(Layer s, float v, int b) =>
+    s.hi := v
+    s.hi_bar := b
+    s.hi_t := f_bt(b)
+
+method set_lo(Layer s, float v, int b) =>
+    s.lo := v
+    s.lo_bar := b
+    s.lo_t := f_bt(b)
+
+method reset(Layer s) =>
+    s.dir := "none"
+    s.hi := na
+    s.lo := na
+    s.hi_fixed := false
+    s.lo_fixed := false
+    s.pb_hi := na
+    s.pb_lo := na
+
+// One daily candle of structure logic inside [blo, bhi].
+// Returns [changed, broken level, time that level formed]; changed = a break
+// redefined this layer.
+method step(Layer s, float blo, float bhi, float lA, int lAb, bool lAok, float lV, int lVb, bool lVok, bool bd, bool bw) =>
+    bool  ev   = false
+    float blvl = na
+    int   bt   = na
+    if s.dir == "none"
+        if not na(lA) and lAok and f_cu(bw) > lA
+            [m, mb] = f_lowest(lAb, bd)
+            if m > blo and m < bhi
+                s.dir := "bull"
+                s.set_lo(m, mb)
+                s.set_hi(f_bh(0, bd), bar_index)
+                s.hi_fixed := false
+                s.pb_lo := lV
+                ev := true
+                blvl := lA
+                bt := f_bt(lAb)
+        else if not na(lV) and lVok and f_cd(bw) < lV
+            [m, mb] = f_highest(lVb, bd)
+            if m > blo and m < bhi
+                s.dir := "bear"
+                s.set_hi(m, mb)
+                s.set_lo(f_bl(0, bd), bar_index)
+                s.lo_fixed := false
+                s.pb_hi := lA
+                ev := true
+                blvl := lV
+                bt := f_bt(lVb)
+    else if s.dir == "bull"
+        if f_cd(bw) < s.lo
+            blvl := s.lo
+            bt := s.lo_t
+            s.dir := "bear"
+            s.set_lo(f_bl(0, bd), bar_index)
+            s.lo_fixed := false
+            s.pb_hi := lA
+            ev := true
+        else if s.hi_fixed and f_cu(bw) > s.hi
+            blvl := s.hi
+            bt := s.hi_t
+            [m, mb] = f_lowest(s.hi_bar, bd)
+            s.set_lo(m, mb)
+            s.set_hi(f_bh(0, bd), bar_index)
+            s.hi_fixed := false
+            s.pb_lo := lV
+            ev := true
+        else
+            if not s.hi_fixed and f_bh(0, bd) > s.hi
+                s.set_hi(f_bh(0, bd), bar_index)
+            if not s.hi_fixed and not na(s.pb_lo) and f_cd(bw) < s.pb_lo
+                s.hi_fixed := true
+    else if s.dir == "bear"
+        if f_cu(bw) > s.hi
+            blvl := s.hi
+            bt := s.hi_t
+            s.dir := "bull"
+            s.set_hi(f_bh(0, bd), bar_index)
+            s.hi_fixed := false
+            s.pb_lo := lV
+            ev := true
+        else if s.lo_fixed and f_cd(bw) < s.lo
+            blvl := s.lo
+            bt := s.lo_t
+            [m, mb] = f_highest(s.lo_bar, bd)
+            s.set_hi(m, mb)
+            s.set_lo(f_bl(0, bd), bar_index)
+            s.lo_fixed := false
+            s.pb_hi := lA
+            ev := true
+        else
+            if not s.lo_fixed and f_bl(0, bd) < s.lo
+                s.set_lo(f_bl(0, bd), bar_index)
+            if not s.lo_fixed and not na(s.pb_hi) and f_cu(bw) > s.pb_hi
+                s.lo_fixed := true
+    [ev, blvl, bt]
+
+method on_new_A(Layer s, float a) =>
+    if s.dir == "bear" and not s.lo_fixed and na(s.pb_hi)
+        s.pb_hi := a
+
+method on_new_V(Layer s, float v) =>
+    if s.dir == "bull" and not s.hi_fixed and na(s.pb_lo)
+        s.pb_lo := v
+
+f_structure(bool bd, bool bw, int sh) =>
+    // reserve 2000 candles of time history in the requested (Daily / Weekly) context for f_bt
+    int t_keep = time[2000]
+    // Outer structure
+    var string e_dir = "none"
+    var float  e_hi = na
+    var int    e_hi_bar = na
+    var int    e_hi_t = na
+    var float  e_lo = na
+    var int    e_lo_bar = na
+    var int    e_lo_t = na
+    var bool   e_hif = false
+    var bool   e_lof = false
+    var float  e_pbh = na
+    var float  e_pbl = na
+    // Structures inside it, outermost first; the last one is the most recent
+    var array<Layer> stack = array.new<Layer>()
+    // Latest unbroken A / V shapes (body or wick levels)
+    var float  lastA = na
+    var int    lastA_bar = na
+    var float  lastA_bear_lo = na
+    var bool   lastA_ok = false
+    var float  lastV = na
+    var int    lastV_bar = na
+    var float  lastV_bull_hi = na
+    var bool   lastV_ok = false
+    // D.A / D.V shown on the chart (latest A / V shape)
+    var float  da = na
+    var int    da_t = na
+    var float  dv = na
+    var int    dv_t = na
+    // Most recent break on any structure
+    var int    b_cnt = 0
+    var string b_dir = "none"
+    var float  b_lvl = na
+    var float  b_opp = na
+    var int    b_t = na    // when the broken level formed
+
+    bool  ext_ev = false
+    float e_blvl = na
+    int   e_bt = na
+
+    // 1. Outer structure
+    if e_dir == "none"
+        if not na(lastA) and f_cu(bw) > lastA
+            e_blvl := lastA
+            e_bt := f_bt(lastA_bar)
+            [m, mb] = f_lowest(lastA_bar, bd)
+            e_lo := m, e_lo_bar := mb, e_lo_t := f_bt(mb)
+            e_hi := f_bh(0, bd), e_hi_bar := bar_index, e_hi_t := time
+            e_dir := "bull", e_hif := false
+            ext_ev := true
+        else if not na(lastV) and f_cd(bw) < lastV
+            e_blvl := lastV
+            e_bt := f_bt(lastV_bar)
+            [m, mb] = f_highest(lastV_bar, bd)
+            e_hi := m, e_hi_bar := mb, e_hi_t := f_bt(mb)
+            e_lo := f_bl(0, bd), e_lo_bar := bar_index, e_lo_t := time
+            e_dir := "bear", e_lof := false
+            ext_ev := true
+    else if e_dir == "bull"
+        if f_cd(bw) < e_lo
+            e_blvl := e_lo
+            e_bt := e_lo_t
+            e_dir := "bear"
+            e_lo := f_bl(0, bd), e_lo_bar := bar_index, e_lo_t := time
+            e_lof := false
+            ext_ev := true
+        else if e_hif and f_cu(bw) > e_hi
+            e_blvl := e_hi
+            e_bt := e_hi_t
+            [m, mb] = f_lowest(e_hi_bar, bd)
+            e_lo := m, e_lo_bar := mb, e_lo_t := f_bt(mb)
+            e_hi := f_bh(0, bd), e_hi_bar := bar_index, e_hi_t := time
+            e_hif := false
+            ext_ev := true
+        else
+            if not e_hif and f_bh(0, bd) > e_hi
+                e_hi := f_bh(0, bd), e_hi_bar := bar_index, e_hi_t := time
+            if not e_hif and not na(e_pbl) and f_cd(bw) < e_pbl
+                e_hif := true
+    else if e_dir == "bear"
+        if f_cu(bw) > e_hi
+            e_blvl := e_hi
+            e_bt := e_hi_t
+            e_dir := "bull"
+            e_hi := f_bh(0, bd), e_hi_bar := bar_index, e_hi_t := time
+            e_hif := false
+            ext_ev := true
+        else if e_lof and f_cd(bw) < e_lo
+            e_blvl := e_lo
+            e_bt := e_lo_t
+            [m, mb] = f_highest(e_lo_bar, bd)
+            e_hi := m, e_hi_bar := mb, e_hi_t := f_bt(mb)
+            e_lo := f_bl(0, bd), e_lo_bar := bar_index, e_lo_t := time
+            e_lof := false
+            ext_ev := true
+        else
+            if not e_lof and f_bl(0, bd) < e_lo
+                e_lo := f_bl(0, bd), e_lo_bar := bar_index, e_lo_t := time
+            if not e_lof and not na(e_pbh) and f_cu(bw) > e_pbh
+                e_lof := true
+
+    if ext_ev
+        e_pbh := na, e_pbl := na
+        array.clear(stack)
+        b_cnt += 1
+        b_dir := e_dir == "bull" ? "bullish" : "bearish"
+        b_lvl := e_blvl
+        b_t   := e_bt
+        b_opp := e_dir == "bull" ? e_lo : e_hi
+
+    // 2. Structures inside it, from the outside in. A break drops everything
+    //    inside the structure that broke; if nothing broke, look for a new
+    //    structure inside the most recent range.
+    if not na(lastA) and not lastA_ok and f_bl(0, bd) < lastA_bear_lo
+        lastA_ok := true
+    if not na(lastV) and not lastV_ok and f_bh(0, bd) > lastV_bull_hi
+        lastV_ok := true
+
+    if not ext_ev and e_dir != "none"
+        float blo = e_lo
+        float bhi = e_hi
+        bool broke = false
+        int n = array.size(stack)
+        if n > 0
+            for k = 0 to n - 1
+                Layer L = array.get(stack, k)
+                [ev, lvl, lt] = L.step(blo, bhi, lastA, lastA_bar, lastA_ok, lastV, lastV_bar, lastV_ok, bd, bw)
+                if ev
+                    while array.size(stack) > k + 1
+                        array.pop(stack)
+                    broke := true
+                    b_cnt += 1
+                    b_dir := L.dir == "bull" ? "bullish" : "bearish"
+                    b_lvl := lvl
+                    b_t   := lt
+                    b_opp := L.dir == "bull" ? L.lo : L.hi
+                    break
+                blo := L.lo
+                bhi := L.hi
+        if not broke and array.size(stack) < 30
+            Layer nl = Layer.new()
+            [nev, nlvl, nlt] = nl.step(blo, bhi, lastA, lastA_bar, lastA_ok, lastV, lastV_bar, lastV_ok, bd, bw)
+            if nev
+                array.push(stack, nl)
+                b_cnt += 1
+                b_dir := nl.dir == "bull" ? "bullish" : "bearish"
+                b_lvl := nlvl
+                b_t   := nlt
+                b_opp := nl.dir == "bull" ? nl.lo : nl.hi
+
+    // Clear broken shapes / outer pullback triggers
+    if not na(lastA) and f_cu(bw) > lastA
+        lastA := na
+    if not na(lastV) and f_cd(bw) < lastV
+        lastV := na
+    if not na(e_pbh) and f_cu(bw) > e_pbh
+        e_pbh := na
+    if not na(e_pbl) and f_cd(bw) < e_pbl
+        e_pbl := na
+
+    // 3. Register new A / V shapes
+    bool isA = close[1] > open[1] and close < open
+    bool isV = close[1] < open[1] and close > open
+    if isA
+        lastA := math.max(f_bh(0, bd), f_bh(1, bd))
+        lastA_bar := f_bh(0, bd) >= f_bh(1, bd) ? bar_index : bar_index - 1
+        lastA_bear_lo := f_bl(0, bd)
+        lastA_ok := false
+        da := lastA, da_t := f_bt(lastA_bar)
+        if e_dir != "none"
+            e_pbh := lastA
+        for L in stack
+            L.on_new_A(lastA)
+    if isV
+        lastV := math.min(f_bl(0, bd), f_bl(1, bd))
+        lastV_bar := f_bl(0, bd) <= f_bl(1, bd) ? bar_index : bar_index - 1
+        lastV_bull_hi := f_bh(0, bd)
+        lastV_ok := false
+        dv := lastV, dv_t := f_bt(lastV_bar)
+        if e_dir != "none"
+            e_pbl := lastV
+        for L in stack
+            L.on_new_V(lastV)
+
+    // 4. The most recent structure (what the chart shows as External high / low)
+    string c_dir = e_dir
+    float  c_hi  = e_hi
+    float  c_lo  = e_lo
+    bool   c_hif = e_hif
+    bool   c_lof = e_lof
+    int    c_hit = e_hi_t
+    int    c_lot = e_lo_t
+    if array.size(stack) > 0
+        Layer cur = array.last(stack)
+        c_dir := cur.dir
+        c_hi  := cur.hi
+        c_lo  := cur.lo
+        c_hif := cur.hi_fixed
+        c_lof := cur.lo_fixed
+        c_hit := cur.hi_t
+        c_lot := cur.lo_t
+    // [1] + lookahead_on = state after the last COMPLETED daily candle (no repaint)
+    [c_dir[sh], c_hi[sh], c_lo[sh], c_hif[sh], c_lof[sh], c_hit[sh], c_lot[sh],
+     b_cnt[sh], b_dir[sh], b_lvl[sh], b_opp[sh],
+     da[sh], da_t[sh], dv[sh], dv_t[sh], b_t[sh] + 0 * nz(t_keep)]
+
+// ── Each timeframe's structure (body levels, body-close breaks) ─────────────
+f_sh(string tf) =>
+    tf == timeframe.period ? 0 : 1
+f_la(string tf) =>
+    tf == timeframe.period ? barmerge.lookahead_off : barmerge.lookahead_on
+
+[m_cd, m_hi, m_lo, m_hf, m_lf, m_ht, m_lt, m_cnt, m_dir, m_lvl, m_opp, m_da, m_dat, m_dv, m_dvt, m_bt] = request.security(syminfo.tickerid, tf_m, f_structure(true, false, f_sh(tf_m)), lookahead = f_la(tf_m))
+[w_cd, w_hi, w_lo, w_hf, w_lf, w_ht, w_lt, w_cnt, w_dir, w_lvl, w_opp, w_da, w_dat, w_dv, w_dvt, w_bt] = request.security(syminfo.tickerid, tf_w, f_structure(true, false, f_sh(tf_w)), lookahead = f_la(tf_w))
+[d_cd, d_hi, d_lo, d_hf, d_lf, d_ht, d_lt, d_cnt, d_dir, d_lvl, d_opp, d_da, d_dat, d_dv, d_dvt, d_bt] = request.security(syminfo.tickerid, tf_d, f_structure(true, false, f_sh(tf_d)), lookahead = f_la(tf_d))
+[h_cd, h_hi, h_lo, h_hf, h_lf, h_ht, h_lt, h_cnt, h_dir, h_lvl, h_opp, h_da, h_dat, h_dv, h_dvt, h_bt] = request.security(syminfo.tickerid, tf_h, f_structure(true, false, f_sh(tf_h)), lookahead = f_la(tf_h))
+
+// ── Alignment ────────────────────────────────────────────────────────────────
+f_word(string d) =>
+    d == "bullish" ? "Bullish" : d == "bearish" ? "Bearish" : "—"
+f_col(string d) =>
+    d == "bullish" ? c_bull : d == "bearish" ? c_bear : color.gray
+
+bool   h_new  = bar_index > 0 and not na(h_cnt) and h_cnt != nz(h_cnt[1]) and (h_dir == "bullish" or h_dir == "bearish")
+bool   wd_ok  = h_dir == w_dir and h_dir == d_dir
+bool   m_ok   = m_dir == h_dir
+string side   = h_dir == "bullish" ? "BUY" : "SELL"
+int    n_tf   = wd_ok ? (m_ok ? 4 : 3) : 0
+
+// ── Alert on the H4 break ────────────────────────────────────────────────────
+if h_new and wd_ok and ((m_ok and al_4) or (not m_ok and al_3))
+    string ar = h_dir == "bullish" ? "↑" : "↓"
+    string msg = syminfo.ticker + " " + str.tostring(n_tf) + "TF " + side + "\n" +
+         "M" + (m_dir == "bullish" ? "↑" : m_dir == "bearish" ? "↓" : "–") + " W" + ar + " D" + ar + " H4" + ar + "\n" +
+         "H4 broke " + (h_dir == "bullish" ? "above " : "below ") + str.tostring(h_lvl, format.mintick)
+    alert(msg, alert.freq_once_per_bar_close)
+    if mk_on
+        label.new(bar_index, h_dir == "bullish" ? low : high, str.tostring(n_tf) + "TF " + ar,
+             style = h_dir == "bullish" ? label.style_label_up : label.style_label_down,
+             color = color.new(f_col(h_dir), 10), textcolor = color.white, size = size.small,
+             tooltip = msg)
+
+// ── Lines: each timeframe's last broken level, from where it formed ─────────
+var line  l_m = na
+var line  l_w = na
+var line  l_d = na
+var line  l_h = na
+var label t_m = na
+var label t_w = na
+var label t_d = na
+var label t_h = na
+
+f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd) =>
+    line.delete(ln)
+    label.delete(lb)
+    line nl = na
+    label nb = na
+    if ln_on and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
+        nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = f_col(dir), width = wd,
+             style = name == "H4" ? line.style_dashed : line.style_solid)
+        nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
+             style = label.style_label_left, color = color(na), textcolor = f_col(dir), size = size.small)
+    [nl, nb]
+
+if barstate.islast
+    [a1, b1] = f_line(l_m, t_m, "M", m_dir, m_lvl, m_bt, 3)
+    l_m := a1, t_m := b1
+    [a2, b2] = f_line(l_w, t_w, "W", w_dir, w_lvl, w_bt, 2)
+    l_w := a2, t_w := b2
+    [a3, b3] = f_line(l_d, t_d, "D", d_dir, d_lvl, d_bt, 2)
+    l_d := a3, t_d := b3
+    [a4, b4] = f_line(l_h, t_h, "H4", h_dir, h_lvl, h_bt, 1)
+    l_h := a4, t_h := b4
+
+// ── Table (top right, narrow) ────────────────────────────────────────────────
+f_pos(string p) =>
+    p == "Bottom right" ? position.bottom_right : p == "Top left" ? position.top_left : p == "Bottom left" ? position.bottom_left : position.top_right
+f_tsz(string s) =>
+    s == "Tiny" ? size.tiny : s == "Normal" ? size.normal : size.small
+
+var table tb = table.new(f_pos(tb_pos), 2, 6, bgcolor = color.new(#0f1420, 15), border_color = color.new(#334155, 0), border_width = 1)
+if barstate.isfirst
+    table.merge_cells(tb, 0, 0, 1, 0)
+    table.merge_cells(tb, 0, 5, 1, 5)
+if barstate.islast
+    sz = f_tsz(tb_sz)
+    table.cell(tb, 0, 0, "Last break", text_color = color.gray, text_size = sz)
+    table.cell(tb, 0, 1, "Monthly", text_color = color.white, text_size = sz, text_halign = text.align_left)
+    table.cell(tb, 1, 1, f_word(m_dir), text_color = f_col(m_dir), text_size = sz)
+    table.cell(tb, 0, 2, "Weekly", text_color = color.white, text_size = sz, text_halign = text.align_left)
+    table.cell(tb, 1, 2, f_word(w_dir), text_color = f_col(w_dir), text_size = sz)
+    table.cell(tb, 0, 3, "Daily", text_color = color.white, text_size = sz, text_halign = text.align_left)
+    table.cell(tb, 1, 3, f_word(d_dir), text_color = f_col(d_dir), text_size = sz)
+    table.cell(tb, 0, 4, "H4", text_color = color.white, text_size = sz, text_halign = text.align_left)
+    table.cell(tb, 1, 4, f_word(h_dir), text_color = f_col(h_dir), text_size = sz)
+    bool all4 = m_dir == w_dir and w_dir == d_dir and d_dir == h_dir and h_dir != "none"
+    bool all3 = not all4 and w_dir == d_dir and d_dir == h_dir and h_dir != "none"
+    string st = all4 ? "4TF aligned " + (h_dir == "bullish" ? "↑" : "↓") : all3 ? "3TF aligned " + (h_dir == "bullish" ? "↑" : "↓") : "Not aligned"
+    color  sc = all4 or all3 ? f_col(h_dir) : color.gray
+    table.cell(tb, 0, 5, st, text_color = sc, text_size = sz)
