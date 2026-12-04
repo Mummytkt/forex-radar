@@ -64,13 +64,11 @@ BODY = '''
 // ── Each timeframe's structure (body levels, body-close breaks) ─────────────
 f_sh(string tf) =>
     tf == timeframe.period ? 0 : 1
-f_la(string tf) =>
-    tf == timeframe.period ? barmerge.lookahead_off : barmerge.lookahead_on
 
-[m_cd, m_hi, m_lo, m_hf, m_lf, m_ht, m_lt, m_cnt, m_dir, m_lvl, m_opp, m_da, m_dat, m_dv, m_dvt, m_bt] = request.security(syminfo.tickerid, tf_m, f_structure(true, false, f_sh(tf_m)), lookahead = f_la(tf_m))
-[w_cd, w_hi, w_lo, w_hf, w_lf, w_ht, w_lt, w_cnt, w_dir, w_lvl, w_opp, w_da, w_dat, w_dv, w_dvt, w_bt] = request.security(syminfo.tickerid, tf_w, f_structure(true, false, f_sh(tf_w)), lookahead = f_la(tf_w))
-[d_cd, d_hi, d_lo, d_hf, d_lf, d_ht, d_lt, d_cnt, d_dir, d_lvl, d_opp, d_da, d_dat, d_dv, d_dvt, d_bt] = request.security(syminfo.tickerid, tf_d, f_structure(true, false, f_sh(tf_d)), lookahead = f_la(tf_d))
-[h_cd, h_hi, h_lo, h_hf, h_lf, h_ht, h_lt, h_cnt, h_dir, h_lvl, h_opp, h_da, h_dat, h_dv, h_dvt, h_bt] = request.security(syminfo.tickerid, tf_h, f_structure(true, false, f_sh(tf_h)), lookahead = f_la(tf_h))
+[m_cd, m_hi, m_lo, m_hf, m_lf, m_ht, m_lt, m_cnt, m_dir, m_lvl, m_opp, m_da, m_dat, m_dv, m_dvt, m_bt] = request.security(syminfo.tickerid, tf_m, f_structure(true, false, f_sh(tf_m)), lookahead = barmerge.lookahead_on)
+[w_cd, w_hi, w_lo, w_hf, w_lf, w_ht, w_lt, w_cnt, w_dir, w_lvl, w_opp, w_da, w_dat, w_dv, w_dvt, w_bt] = request.security(syminfo.tickerid, tf_w, f_structure(true, false, f_sh(tf_w)), lookahead = barmerge.lookahead_on)
+[d_cd, d_hi, d_lo, d_hf, d_lf, d_ht, d_lt, d_cnt, d_dir, d_lvl, d_opp, d_da, d_dat, d_dv, d_dvt, d_bt] = request.security(syminfo.tickerid, tf_d, f_structure(true, false, f_sh(tf_d)), lookahead = barmerge.lookahead_on)
+[h_cd, h_hi, h_lo, h_hf, h_lf, h_ht, h_lt, h_cnt, h_dir, h_lvl, h_opp, h_da, h_dat, h_dv, h_dvt, h_bt] = request.security(syminfo.tickerid, tf_h, f_structure(true, false, f_sh(tf_h)), lookahead = barmerge.lookahead_on)
 
 // ── Alignment ────────────────────────────────────────────────────────────────
 f_word(string d) =>
