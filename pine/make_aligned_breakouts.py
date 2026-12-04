@@ -6,24 +6,41 @@ MummyTKT_BiasPointer.pine so the breaks are exactly the Bias Pointer's. Re-run t
 SRC = 'C:/Users/u/forex-radar/pine/MummyTKT_BiasPointer.pine'
 OUT = 'C:/Users/u/forex-radar/pine/MummyTKT_AlignedBreakouts.pine'
 
-lines = open(SRC, encoding='utf-8').read().split('\n')
-start = next(i for i, l in enumerate(lines) if l.startswith('// A break: a wick beyond the level'))
-end = next(i for i, l in enumerate(lines) if 'b_t[1] + 0 * nz(t_keep)]' in l)
-engine = '\n'.join(lines[start:end + 1])
-# sh = how many candles back the state is read: 1 on a higher timeframe (its last COMPLETED candle, no repaint),
-# 0 when it is the chart's own timeframe (so an H4 break shows on the H4 candle that made it, not one later)
-engine = engine.replace('f_structure(bool bd, bool bw) =>', 'f_structure(bool bd, bool bw, int sh) =>')
-ret_at = engine.index('    [c_dir[1]')
-engine = engine[:ret_at] + engine[ret_at:].replace('[1]', '[sh]')
-assert engine.count('[sh]') == 16, engine.count('[sh]')
+# Owner, 2026-12-04: the last break on each timeframe = the most recent candle BODY close beyond the latest
+# A-shape (up) or V-shape (down). Checked against her marked Monthly breaks on AUDUSD, AUDJPY, EURJPY, CHFJPY.
+# (The Bias Pointer's nested structure engine skipped some of these, so it is no longer used here.)
+engine = '''// A-shape = a bullish candle then a bearish one; its level = the higher body top of the two.
+// V-shape = a bearish candle then a bullish one; its level = the lower body bottom of the two.
+// A break = a candle BODY closing beyond the latest unbroken A (up) or V (down). The last one wins.
+f_last(int sh) =>
+    var float  la   = na
+    var int    la_t = na
+    var float  lv   = na
+    var int    lv_t = na
+    var string dir  = "none"
+    var float  lvl  = na
+    var int    lt   = na
+    var int    cnt  = 0
+    if not na(la) and close > la
+        dir := "bullish", lvl := la, lt := la_t, cnt := cnt + 1, la := na
+    if not na(lv) and close < lv
+        dir := "bearish", lvl := lv, lt := lv_t, cnt := cnt + 1, lv := na
+    if close[1] > open[1] and close < open
+        la := math.max(close[1], open)
+        la_t := close[1] >= open ? time[1] : time
+    if close[1] < open[1] and close > open
+        lv := math.min(close[1], open)
+        lv_t := close[1] <= open ? time[1] : time
+    // sh = 1 on a higher timeframe: its last COMPLETED candle (no repaint)
+    [dir[sh], lvl[sh], lt[sh], cnt[sh]]'''
 
 HEADER = '''//@version=6
 // ─────────────────────────────────────────────────────────────────────────────
 // MummyTKT — Aligned Breakouts (standalone, for testing) · 2026-12-04
 //
 // The most recent breakout on Monthly, Weekly, Daily and H4. A breakout = a candle BODY closing
-// beyond an A-shape (up) or V-shape (down) level, external OR internal: the Bias Pointer's own
-// structure engine, run on each timeframe. OC breaks don't count.
+// beyond the latest A-shape (up) or V-shape (down) level. The newest such close on each timeframe
+// is its last break. OC breaks don't count.
 //
 // Alert when H4 breaks and the last break on Weekly and Daily is the same way:
 //   4TF = Monthly agrees too, 3TF = Monthly's last break is the other way.
@@ -34,7 +51,7 @@ HEADER = '''//@version=6
 // Alerts: create one alert on this indicator with "Any alert() function call".
 // ─────────────────────────────────────────────────────────────────────────────
 
-indicator("MummyTKT — Aligned Breakouts", overlay = true, max_lines_count = 100, max_labels_count = 300, max_bars_back = 5000)
+indicator("MummyTKT — Aligned Breakouts", overlay = true, max_lines_count = 100, max_labels_count = 300, max_bars_back = 500)
 
 const string G_TF = "1 · Timeframes"
 const string G_LN = "2 · Lines"
@@ -69,14 +86,14 @@ bool   al_3 = input.bool(true, "Alert 3TF (Weekly, Daily, H4; Monthly the other 
 
 BODY = '''
 
-// ── Each timeframe's structure (body levels, body-close breaks) ─────────────
+// ── Each timeframe's last break (body levels, body-close breaks) ─────────────
 f_sh(string tf) =>
     tf == timeframe.period ? 0 : 1
 
-[m_cd, m_hi, m_lo, m_hf, m_lf, m_ht, m_lt, m_cnt, m_dir, m_lvl, m_opp, m_da, m_dat, m_dv, m_dvt, m_bt] = request.security(syminfo.tickerid, tf_m, f_structure(true, false, f_sh(tf_m)), lookahead = barmerge.lookahead_on)
-[w_cd, w_hi, w_lo, w_hf, w_lf, w_ht, w_lt, w_cnt, w_dir, w_lvl, w_opp, w_da, w_dat, w_dv, w_dvt, w_bt] = request.security(syminfo.tickerid, tf_w, f_structure(true, false, f_sh(tf_w)), lookahead = barmerge.lookahead_on)
-[d_cd, d_hi, d_lo, d_hf, d_lf, d_ht, d_lt, d_cnt, d_dir, d_lvl, d_opp, d_da, d_dat, d_dv, d_dvt, d_bt] = request.security(syminfo.tickerid, tf_d, f_structure(true, false, f_sh(tf_d)), lookahead = barmerge.lookahead_on)
-[h_cd, h_hi, h_lo, h_hf, h_lf, h_ht, h_lt, h_cnt, h_dir, h_lvl, h_opp, h_da, h_dat, h_dv, h_dvt, h_bt] = request.security(syminfo.tickerid, tf_h, f_structure(true, false, f_sh(tf_h)), lookahead = barmerge.lookahead_on)
+[m_dir, m_lvl, m_bt, m_cnt] = request.security(syminfo.tickerid, tf_m, f_last(f_sh(tf_m)), lookahead = barmerge.lookahead_on)
+[w_dir, w_lvl, w_bt, w_cnt] = request.security(syminfo.tickerid, tf_w, f_last(f_sh(tf_w)), lookahead = barmerge.lookahead_on)
+[d_dir, d_lvl, d_bt, d_cnt] = request.security(syminfo.tickerid, tf_d, f_last(f_sh(tf_d)), lookahead = barmerge.lookahead_on)
+[h_dir, h_lvl, h_bt, h_cnt] = request.security(syminfo.tickerid, tf_h, f_last(f_sh(tf_h)), lookahead = barmerge.lookahead_on)
 
 // ── Alignment ────────────────────────────────────────────────────────────────
 f_word(string d) =>

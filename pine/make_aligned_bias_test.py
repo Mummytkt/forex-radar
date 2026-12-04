@@ -47,13 +47,37 @@ s = s[:ret_at] + s[ret_at:end_at].replace('[1]', '[sh]') + s[end_at:]
 
 # the four timeframes' last breaks (body levels, body closes), right after the Bias Pointer's own call
 anchor = '[x1o, x1h, x1l, x1c, x1t] = request.security(syminfo.tickerid, T1, f_cnd(), lookahead = barmerge.lookahead_on)\n'
-rep(anchor, '''// ── Alignment (TEST): the last break on each timeframe ────────────────────────
+rep(anchor, '''// ── Alignment (TEST): the last break on each timeframe = newest body close beyond the latest A / V shape (owner, 2026-12-04)
+// A-shape = a bullish candle then a bearish one; its level = the higher body top of the two.
+// V-shape = a bearish candle then a bullish one; its level = the lower body bottom of the two.
+// A break = a candle BODY closing beyond the latest unbroken A (up) or V (down). The last one wins.
+f_aglast(int sh) =>
+    var float  la   = na
+    var int    la_t = na
+    var float  lv   = na
+    var int    lv_t = na
+    var string dir  = "none"
+    var float  lvl  = na
+    var int    lt   = na
+    var int    cnt  = 0
+    if not na(la) and close > la
+        dir := "bullish", lvl := la, lt := la_t, cnt := cnt + 1, la := na
+    if not na(lv) and close < lv
+        dir := "bearish", lvl := lv, lt := lv_t, cnt := cnt + 1, lv := na
+    if close[1] > open[1] and close < open
+        la := math.max(close[1], open)
+        la_t := close[1] >= open ? time[1] : time
+    if close[1] < open[1] and close > open
+        lv := math.min(close[1], open)
+        lv_t := close[1] <= open ? time[1] : time
+    // sh = 1 on a higher timeframe: its last COMPLETED candle (no repaint)
+    [dir[sh], lvl[sh], lt[sh], cnt[sh]]
 f_agsh(string tf) =>
     tf == timeframe.period ? 0 : 1
-[gm_cd, gm_hi, gm_lo, gm_hf, gm_lf, gm_ht, gm_lt, gm_cnt, gm_dir, gm_lvl, gm_opp, gm_da, gm_dat, gm_dv, gm_dvt, gm_bt] = request.security(syminfo.tickerid, "1M", f_structure(true, false, f_agsh("1M")), lookahead = barmerge.lookahead_on)
-[gw_cd, gw_hi, gw_lo, gw_hf, gw_lf, gw_ht, gw_lt, gw_cnt, gw_dir, gw_lvl, gw_opp, gw_da, gw_dat, gw_dv, gw_dvt, gw_bt] = request.security(syminfo.tickerid, "1W", f_structure(true, false, f_agsh("1W")), lookahead = barmerge.lookahead_on)
-[gd_cd, gd_hi, gd_lo, gd_hf, gd_lf, gd_ht, gd_lt, gd_cnt, gd_dir, gd_lvl, gd_opp, gd_da, gd_dat, gd_dv, gd_dvt, gd_bt] = request.security(syminfo.tickerid, "1D", f_structure(true, false, f_agsh("1D")), lookahead = barmerge.lookahead_on)
-[gh_cd, gh_hi, gh_lo, gh_hf, gh_lf, gh_ht, gh_lt, gh_cnt, gh_dir, gh_lvl, gh_opp, gh_da, gh_dat, gh_dv, gh_dvt, gh_bt] = request.security(syminfo.tickerid, "240", f_structure(true, false, f_agsh("240")), lookahead = barmerge.lookahead_on)
+[gm_dir, gm_lvl, gm_bt, gm_cnt] = request.security(syminfo.tickerid, "1M", f_aglast(f_agsh("1M")), lookahead = barmerge.lookahead_on)
+[gw_dir, gw_lvl, gw_bt, gw_cnt] = request.security(syminfo.tickerid, "1W", f_aglast(f_agsh("1W")), lookahead = barmerge.lookahead_on)
+[gd_dir, gd_lvl, gd_bt, gd_cnt] = request.security(syminfo.tickerid, "1D", f_aglast(f_agsh("1D")), lookahead = barmerge.lookahead_on)
+[gh_dir, gh_lvl, gh_bt, gh_cnt] = request.security(syminfo.tickerid, "240", f_aglast(f_agsh("240")), lookahead = barmerge.lookahead_on)
 ''' + anchor)
 
 # the gate: every Bias Pointer alert passes through f_al
