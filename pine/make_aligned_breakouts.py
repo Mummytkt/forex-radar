@@ -125,7 +125,7 @@ f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd, st
         nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = f_col(dir), width = wd,
              style = f_sty(sty))
         nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
-             style = label.style_label_left, color = color(na), textcolor = f_col(dir), size = size.small)
+             style = label.style_label_lower_left, color = color(na), textcolor = f_col(dir), size = size.small)
     [nl, nb]
 
 if barstate.islast
