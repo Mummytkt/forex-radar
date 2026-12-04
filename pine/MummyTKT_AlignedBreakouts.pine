@@ -30,6 +30,14 @@ string tf_h  = input.timeframe("240", "H4", group = G_TF)
 bool   ln_on = input.bool(true, "Show each timeframe's last broken level", group = G_LN)
 color  c_bull = input.color(#22c55e, "Bullish", group = G_LN, inline = "c")
 color  c_bear = input.color(#ef4444, "Bearish", group = G_LN, inline = "c")
+int    w_mw  = input.int(3, "Monthly line width", minval = 1, maxval = 6, group = G_LN, inline = "wm")
+string s_mw  = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_LN, inline = "wm")
+int    w_ww  = input.int(2, "Weekly line width", minval = 1, maxval = 6, group = G_LN, inline = "ww")
+string s_ww  = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_LN, inline = "ww")
+int    w_dw  = input.int(2, "Daily line width", minval = 1, maxval = 6, group = G_LN, inline = "wd")
+string s_dw  = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_LN, inline = "wd")
+int    w_hw  = input.int(1, "H4 line width", minval = 1, maxval = 6, group = G_LN, inline = "wh")
+string s_hw  = input.string("Dashed", "", options = ["Solid", "Dashed", "Dotted"], group = G_LN, inline = "wh")
 bool   mk_on = input.bool(true, "Mark alerts on the chart", group = G_LN)
 
 string tb_pos = input.string("Top right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = G_TB)
@@ -445,26 +453,29 @@ var label t_w = na
 var label t_d = na
 var label t_h = na
 
-f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd) =>
+f_sty(string s) =>
+    s == "Dashed" ? line.style_dashed : s == "Dotted" ? line.style_dotted : line.style_solid
+
+f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd, string sty) =>
     line.delete(ln)
     label.delete(lb)
     line nl = na
     label nb = na
     if ln_on and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
         nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = f_col(dir), width = wd,
-             style = name == "H4" ? line.style_dashed : line.style_solid)
+             style = f_sty(sty))
         nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
              style = label.style_label_left, color = color(na), textcolor = f_col(dir), size = size.small)
     [nl, nb]
 
 if barstate.islast
-    [a1, b1] = f_line(l_m, t_m, "M", m_dir, m_lvl, m_bt, 3)
+    [a1, b1] = f_line(l_m, t_m, "M", m_dir, m_lvl, m_bt, w_mw, s_mw)
     l_m := a1, t_m := b1
-    [a2, b2] = f_line(l_w, t_w, "W", w_dir, w_lvl, w_bt, 2)
+    [a2, b2] = f_line(l_w, t_w, "W", w_dir, w_lvl, w_bt, w_ww, s_ww)
     l_w := a2, t_w := b2
-    [a3, b3] = f_line(l_d, t_d, "D", d_dir, d_lvl, d_bt, 2)
+    [a3, b3] = f_line(l_d, t_d, "D", d_dir, d_lvl, d_bt, w_dw, s_dw)
     l_d := a3, t_d := b3
-    [a4, b4] = f_line(l_h, t_h, "H4", h_dir, h_lvl, h_bt, 1)
+    [a4, b4] = f_line(l_h, t_h, "H4", h_dir, h_lvl, h_bt, w_hw, s_hw)
     l_h := a4, t_h := b4
 
 // ── Table (top right, narrow) ────────────────────────────────────────────────
