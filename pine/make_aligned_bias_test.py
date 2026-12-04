@@ -26,6 +26,8 @@ rep('// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-0
     '// passed only when Weekly, Daily and H4 last breaks agree (4TF when Monthly does too). Live script unchanged.\n'
     '// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-04')
 rep('indicator("MummyTKT Bias Pointer",', 'indicator("MummyTKT Bias Pointer — Aligned TEST",')
+# the alignment table replaces the Bias Pointer's status table (owner, 2026-12-04): status table off by default
+rep('bool   tb_on    = input.bool(true, "Status table"', 'bool   tb_on    = input.bool(false, "Status table"')
 
 # settings for the alignment
 rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
@@ -34,7 +36,7 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'string ag_na    = input.string("Stay silent", "When not aligned", options = ["Stay silent", "Send, marked not aligned"], group = G_AG,\n'
     '     tooltip = "Aligned = the last break on Weekly, Daily and H4 all agree with the alert (4TF when Monthly does too). Stay silent: only a grey mark on the chart.")\n'
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
-    'string ag_pos   = input.string("Middle right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
+    'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
     'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n')
 
 # the engine can read the chart's own timeframe without a one-candle delay

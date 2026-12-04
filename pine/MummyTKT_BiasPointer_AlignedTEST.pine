@@ -55,7 +55,7 @@ string sk_pos   = input.string("Bottom right", "", options = ["Top right", "Bott
 int    sk_n     = input.int(3, "Notes in the story table (newest first)", minval = 1, maxval = 10, group = G_ST)
 color  sk_bg    = input.color(color.new(#0E3B43, 10), "Story table background", group = G_ST, inline = "sc")
 color  sk_tx    = input.color(color.white, "text", group = G_ST, inline = "sc")
-bool   tb_on    = input.bool(true, "Status table", group = G_ST, inline = "tb")
+bool   tb_on    = input.bool(false, "Status table", group = G_ST, inline = "tb")
 string tb_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = G_ST, inline = "tb")
 color  tb_bg    = input.color(color.new(#0F1120, 10), "Status table background", group = G_ST, inline = "tc")
 color  tb_tx    = input.color(color.white, "text", group = G_ST, inline = "tc")
@@ -128,7 +128,7 @@ const string G_AG = "7b · Alignment (TEST)"
 string ag_na    = input.string("Stay silent", "When not aligned", options = ["Stay silent", "Send, marked not aligned"], group = G_AG,
      tooltip = "Aligned = the last break on Weekly, Daily and H4 all agree with the alert (4TF when Monthly does too). Stay silent: only a grey mark on the chart.")
 bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")
-string ag_pos   = input.string("Middle right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")
+string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")
 color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)
 bool   al_mk    = input.bool(true, "Mark every alert point on the chart", group = G_AL, inline = "am")
 int    al_n     = input.int(40, "kept", minval = 1, maxval = 200, group = G_AL, inline = "am")
