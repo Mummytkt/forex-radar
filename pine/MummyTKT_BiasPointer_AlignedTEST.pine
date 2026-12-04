@@ -134,6 +134,10 @@ color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG
 bool   ag_sA    = input.bool(true, "Show the alignment tag on the marks (4TF / 3TF)", group = G_AG)
 bool   ag_sB    = input.bool(true, "Show the Bias Pointer alert on the marks", group = G_AG)
 bool   ag_sM    = input.bool(true, "Show muted (not aligned) marks", group = G_AG)
+// the alignment alert itself: an H4 break in line with Weekly + Daily (owner, 2026-12-04), separate from the Bias Pointer alerts
+bool   ag_al4   = input.bool(true, "Alignment alert 4TF (H4 break with Monthly, Weekly, Daily)", group = G_AG)
+bool   ag_al3   = input.bool(true, "Alignment alert 3TF (H4 break with Weekly, Daily; Monthly the other way)", group = G_AG)
+bool   ag_mk    = input.bool(true, "Mark the alignment alerts on the chart", group = G_AG)
 const string G_AGL = "7c · Alignment lines (M / W / D / H4 last break)"
 bool   agl_on   = input.bool(true, "Show each timeframe's last broken level", group = G_AGL,
      tooltip = "Each line shows on its own timeframe and lower: Monthly from the Monthly chart down, Weekly from Weekly down, Daily from Daily down, H4 from H4 down.")
@@ -1740,3 +1744,21 @@ if barstate.islast
     agl_l3 := n3, agl_b3 := m3
     [n4, m4] = f_agline(agl_l4, agl_b4, agl_h, "H4", gh_dir, gh_lvl, gh_bt, agl_hw, agl_hs, "240")
     agl_l4 := n4, agl_b4 := m4
+
+// ── Alignment alert (TEST): the H4 break that lines up with Weekly + Daily (4TF when Monthly agrees) ─────
+var array<label> ga_l = array.new<label>()
+bool gh_new = bar_index > 0 and not na(gh_cnt) and gh_cnt != nz(gh_cnt[1]) and (gh_dir == "bullish" or gh_dir == "bearish")
+bool gh_wd  = gh_dir == gw_dir and gh_dir == gd_dir
+bool gh_m   = gm_dir == gh_dir
+if gh_new and gh_wd and ((gh_m and ag_al4) or (not gh_m and ag_al3))
+    string ga_ar  = gh_dir == "bullish" ? "↑" : "↓"
+    string ga_tag = gh_m ? "4TF" : "3TF"
+    string ga_msg = syminfo.ticker + " " + ga_tag + " " + (gh_dir == "bullish" ? "BUY" : "SELL") + "\n" +
+         "M" + (gm_dir == "bullish" ? "↑" : gm_dir == "bearish" ? "↓" : "–") + " W" + ga_ar + " D" + ga_ar + " H4" + ga_ar + "\n" +
+         "H4 broke " + (gh_dir == "bullish" ? "above " : "below ") + str.tostring(gh_lvl, format.mintick)
+    alert(ga_msg, alert.freq_once_per_bar_close)
+    if ag_mk and timeframe.in_seconds() <= timeframe.in_seconds("240")
+        array.push(ga_l, label.new(bar_index, gh_dir == "bullish" ? low : high, ga_tag + " " + ga_ar + " aligned", style = gh_dir == "bullish" ? label.style_label_up : label.style_label_down,
+             color = gh_dir == "bullish" ? color.new(agl_bu, 10) : color.new(agl_be, 10), textcolor = color.white, size = size.small, tooltip = ga_msg))
+        while array.size(ga_l) > al_n
+            label.delete(array.shift(ga_l))
