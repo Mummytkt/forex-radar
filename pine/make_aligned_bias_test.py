@@ -38,8 +38,8 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
     'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
     'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n'
-    '// chart marks: each part can be switched on / off (owner, 2026-12-04); both on = one mark, side by side\n'
-    'bool   ag_sA    = input.bool(true, "Show the alignment tag on the marks (4TF / 3TF)", group = G_AG)\n'
+    '// chart marks: each kind can be switched on / off (owner, 2026-12-04). The 4TF / 3TF tag is shown only by the\n'
+    '// alignment alert marks below, not on the Bias Pointer marks (owner, 2026-12-04)\n'
     'bool   ag_sB    = input.bool(true, "Show the Bias Pointer alert on the marks", group = G_AG)\n'
     'bool   ag_sM    = input.bool(true, "Show muted (not aligned) marks", group = G_AG)\n'
     '// the alignment alert itself: an H4 break in line with Weekly + Daily (owner, 2026-12-04), separate from the Bias Pointer alerts\n'
@@ -123,10 +123,8 @@ rep('''f_al(bool on, string ev, string txt, int dir, float lvl, bool with_, stri
 rep('''            array.push(al_l, label.new(time, dir > 0 ? high : low, ab_on ? "! " + ab : "ALERT · " + txt, xloc = xloc.bar_time, style = dir > 0 ? label.style_label_down : label.style_label_up,
                  color = with_ ? al_cwc : al_cac, textcolor = al_tx, size = size.tiny))''',
     '''            bool ag_muted = not ag_in and not ag_send
-            if (ag_sA or ag_sB) and (ag_sM or not ag_muted)
-                string ag_lb = ag_in ? ag_tag + " " + (dir > 0 ? "↑" : "↓") : ag_send ? "not aligned" : "muted"
-                string ag_bp = ab_on ? "! " + ab : "ALERT · " + txt
-                string ag_tx = ag_sA and ag_sB ? ag_lb + " · " + ag_bp : ag_sA ? ag_lb : ag_bp
+            if ag_sB and (ag_sM or not ag_muted)
+                string ag_tx = (ab_on ? "! " + ab : "ALERT · " + txt) + (ag_in ? "" : ag_send ? " · not aligned" : "")
                 array.push(al_l, label.new(time, dir > 0 ? high : low, ag_tx, xloc = xloc.bar_time, style = dir > 0 ? label.style_label_down : label.style_label_up,
                      color = ag_muted ? ag_mute : with_ ? al_cwc : al_cac, textcolor = al_tx, size = size.tiny))''')
 
