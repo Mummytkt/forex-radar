@@ -456,12 +456,13 @@ var label t_h = na
 f_sty(string s) =>
     s == "Dashed" ? line.style_dashed : s == "Dotted" ? line.style_dotted : line.style_solid
 
-f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd, string sty) =>
+// a timeframe's line shows only on that timeframe and lower charts (owner, 2026-12-04)
+f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd, string sty, string tf) =>
     line.delete(ln)
     label.delete(lb)
     line nl = na
     label nb = na
-    if ln_on and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
+    if ln_on and timeframe.in_seconds() <= timeframe.in_seconds(tf) and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
         nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = f_col(dir), width = wd,
              style = f_sty(sty))
         nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
@@ -469,13 +470,13 @@ f_line(line ln, label lb, string name, string dir, float lvl, int bt, int wd, st
     [nl, nb]
 
 if barstate.islast
-    [a1, b1] = f_line(l_m, t_m, "M", m_dir, m_lvl, m_bt, w_mw, s_mw)
+    [a1, b1] = f_line(l_m, t_m, "M", m_dir, m_lvl, m_bt, w_mw, s_mw, tf_m)
     l_m := a1, t_m := b1
-    [a2, b2] = f_line(l_w, t_w, "W", w_dir, w_lvl, w_bt, w_ww, s_ww)
+    [a2, b2] = f_line(l_w, t_w, "W", w_dir, w_lvl, w_bt, w_ww, s_ww, tf_w)
     l_w := a2, t_w := b2
-    [a3, b3] = f_line(l_d, t_d, "D", d_dir, d_lvl, d_bt, w_dw, s_dw)
+    [a3, b3] = f_line(l_d, t_d, "D", d_dir, d_lvl, d_bt, w_dw, s_dw, tf_d)
     l_d := a3, t_d := b3
-    [a4, b4] = f_line(l_h, t_h, "H4", h_dir, h_lvl, h_bt, w_hw, s_hw)
+    [a4, b4] = f_line(l_h, t_h, "H4", h_dir, h_lvl, h_bt, w_hw, s_hw, tf_h)
     l_h := a4, t_h := b4
 
 // ── Table (top right, narrow) ────────────────────────────────────────────────
