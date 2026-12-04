@@ -23,7 +23,7 @@ def rep(a, b, n=1):
 
 rep('// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-04',
     '// MummyTKT\'s Bias Pointer v14 + ALIGNMENT (TEST, 2026-12-04): the live Bias Pointer, with its alerts\n'
-    '// passed only when the chain is complete: Weekly, then Daily, then H4 broke that way, in that order (4TF: the Weekly break came after a Monthly break the same way). Live script unchanged.\n'
+    '// passed only when the chain is complete: Weekly, then Daily, then H4 broke that way, in that order (4TF when the Monthly last break agrees, 3TF when it does not). Live script unchanged.\n'
     '// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-04')
 rep('indicator("MummyTKT Bias Pointer",', 'indicator("MummyTKT Bias Pointer — Aligned TEST",')
 # the alignment table replaces the Bias Pointer's status table (owner, 2026-12-04): status table off by default
@@ -34,7 +34,7 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'string wh_secret = input.string("", "Webhook secret", group = G_AL)\n'
     'const string G_AG = "7b · Alignment (TEST)"\n'
     'string ag_na    = input.string("Stay silent", "When not aligned", options = ["Stay silent", "Send, marked not aligned"], group = G_AG,\n'
-    '     tooltip = "Aligned = the chain is complete in the alert direction: a Weekly break, then a Daily break after it, then an H4 break after that (4TF: the Weekly break came after a Monthly break the same way; 3TF: the Weekly broke against the Monthly). Stay silent: only a grey mark on the chart.")\n'
+    '     tooltip = "Aligned = the chain is complete in the alert direction: a Weekly break, then a Daily break after it, then an H4 break after that (4TF: the Monthly last break is the same way; 3TF: it is the other way). Stay silent: only a grey mark on the chart.")\n'
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
     'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
     'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n'
@@ -106,14 +106,15 @@ f_aglast() =>
 [gw_dir, gw_lvl, gw_bt, gw_cnt, gw_bo, gw_bc] = request.security(syminfo.tickerid, "1W", f_aglast(), lookahead = barmerge.lookahead_off)
 [gd_dir, gd_lvl, gd_bt, gd_cnt, gd_bo, gd_bc] = request.security(syminfo.tickerid, "1D", f_aglast(), lookahead = barmerge.lookahead_off)
 [gh_dir, gh_lvl, gh_bt, gh_cnt, gh_bo, gh_bc] = request.security(syminfo.tickerid, "240", f_aglast(), lookahead = barmerge.lookahead_off)
-// ── The alignment chain (owner, 2026-12-04). Each step must break AFTER the step above it closed its break.
-//   4TF chain: Monthly's last break sets the way; a Weekly break that way after it, then a Daily break that way
-//              after the Weekly one, then an H4 break that way after the Daily one.
-//   3TF chain: the Weekly's last break is against the Monthly; a Daily break the Weekly's way after it, then H4.
-//   Once H4 has broken in line, every further H4 break that way alerts while Weekly + Daily stay in line.
-bool   gc_w4  = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir == gm_dir and gw_bc > gm_bc
-bool   gc_w3  = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir != gm_dir
-string gc_dir = gc_w4 or gc_w3 ? gw_dir : "none"
+// ── The alignment chain (owner, 2026-12-04). It starts on the Weekly; the Monthly only names it:
+//   Weekly's last break the Monthly's way = 4TF, against it = 3TF (a Weekly break from before the Monthly turned counts).
+//   Each step counts from the MOST RECENT break of the step above, after that candle closed:
+//   · the Daily's last break is the Weekly's way and closed after the Weekly's last break;
+//   · then every H4 break that way that closes after the Daily's last break alerts.
+//   A new Weekly break = the Daily has to break again after it; a new Daily break = H4 has to break again after it.
+string gc_dir = gw_dir == "bullish" or gw_dir == "bearish" ? gw_dir : "none"
+bool   gc_w4  = gc_dir != "none" and gw_dir == gm_dir
+bool   gc_w3  = gc_dir != "none" and gw_dir != gm_dir
 bool   gc_d   = gc_dir != "none" and gd_dir == gc_dir and gd_bc > gw_bc
 bool   gc_h   = gc_d and gh_dir == gc_dir and gh_bc > gd_bc
 string gc_tag = gc_w4 ? "4TF" : "3TF"
@@ -167,9 +168,8 @@ if barstate.islast and ag_tb
     table.cell(ag, 0, 4, "H4", text_color = color.white, text_size = size.small, text_halign = text.align_left)
     table.cell(ag, 1, 4, f_agw(gh_dir) + f_agdt(gh_bc, true), text_color = f_agc(gh_dir), text_size = size.small)
     string ag_ar = gc_dir == "bullish" ? "↑" : "↓"
-    bool   ag_wm = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir == gm_dir and not gc_w4
-    string agst = gc_h ? gc_tag + " aligned " + ag_ar : gc_d ? gc_tag + " · waiting for H4 " + ag_ar : gc_dir != "none" ? gc_tag + " · waiting for Daily " + ag_ar : ag_wm ? "Waiting for a Weekly break after the Monthly" : "Not aligned"
-    table.cell(ag, 0, 5, agst, text_color = gc_h ? f_agc(gc_dir) : gc_dir != "none" or ag_wm ? #eab308 : color.gray, text_size = size.small)
+    string agst = gc_h ? gc_tag + " aligned " + ag_ar : gc_d ? gc_tag + " · waiting for H4 " + ag_ar : gc_dir != "none" ? gc_tag + " · waiting for Daily " + ag_ar : "Not aligned"
+    table.cell(ag, 0, 5, agst, text_color = gc_h ? f_agc(gc_dir) : gc_dir != "none" ? #eab308 : color.gray, text_size = size.small)
 
 // ── Alignment lines (TEST): each timeframe's last broken level, on its own timeframe and lower ─────
 var line  agl_l1 = na
