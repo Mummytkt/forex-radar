@@ -37,7 +37,28 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     '     tooltip = "Aligned = the last break on Weekly, Daily and H4 all agree with the alert (4TF when Monthly does too). Stay silent: only a grey mark on the chart.")\n'
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
     'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
-    'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n')
+    'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n'
+    '// chart marks: each part can be switched on / off (owner, 2026-12-04); both on = one mark, side by side\n'
+    'bool   ag_sA    = input.bool(true, "Show the alignment tag on the marks (4TF / 3TF)", group = G_AG)\n'
+    'bool   ag_sB    = input.bool(true, "Show the Bias Pointer alert on the marks", group = G_AG)\n'
+    'bool   ag_sM    = input.bool(true, "Show muted (not aligned) marks", group = G_AG)\n'
+    'const string G_AGL = "7c · Alignment lines (M / W / D / H4 last break)"\n'
+    'bool   agl_on   = input.bool(true, "Show each timeframe\'s last broken level", group = G_AGL,\n'
+    '     tooltip = "Each line shows on its own timeframe and lower: Monthly from the Monthly chart down, Weekly from Weekly down, Daily from Daily down, H4 from H4 down.")\n'
+    'color  agl_bu   = input.color(#22c55e, "Bullish", group = G_AGL, inline = "agc")\n'
+    'color  agl_be   = input.color(#ef4444, "Bearish", group = G_AGL, inline = "agc")\n'
+    'bool   agl_m    = input.bool(true, "Monthly", group = G_AGL, inline = "agm")\n'
+    'int    agl_mw   = input.int(3, "width", minval = 1, maxval = 6, group = G_AGL, inline = "agm")\n'
+    'string agl_ms   = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_AGL, inline = "agm")\n'
+    'bool   agl_w    = input.bool(true, "Weekly", group = G_AGL, inline = "agw")\n'
+    'int    agl_ww   = input.int(2, "width", minval = 1, maxval = 6, group = G_AGL, inline = "agw")\n'
+    'string agl_ws   = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_AGL, inline = "agw")\n'
+    'bool   agl_d    = input.bool(true, "Daily", group = G_AGL, inline = "agd")\n'
+    'int    agl_dw   = input.int(2, "width", minval = 1, maxval = 6, group = G_AGL, inline = "agd")\n'
+    'string agl_ds   = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G_AGL, inline = "agd")\n'
+    'bool   agl_h    = input.bool(true, "H4", group = G_AGL, inline = "agh")\n'
+    'int    agl_hw   = input.int(1, "width", minval = 1, maxval = 6, group = G_AGL, inline = "agh")\n'
+    'string agl_hs   = input.string("Dashed", "", options = ["Solid", "Dashed", "Dotted"], group = G_AGL, inline = "agh")\n')
 
 # the engine can read the chart's own timeframe without a one-candle delay
 rep('f_structure(bool bd, bool bw) =>', 'f_structure(bool bd, bool bw, int sh = 1) =>')
@@ -96,9 +117,13 @@ rep('''f_al(bool on, string ev, string txt, int dir, float lvl, bool with_, stri
             alert(f_hdr("STORY") + '","align":"' + ag_tag + '","event":"' + ev + '","direction":"' + (dir > 0 ? "bullish" : "bearish") + '",''')
 rep('''            array.push(al_l, label.new(time, dir > 0 ? high : low, ab_on ? "! " + ab : "ALERT · " + txt, xloc = xloc.bar_time, style = dir > 0 ? label.style_label_down : label.style_label_up,
                  color = with_ ? al_cwc : al_cac, textcolor = al_tx, size = size.tiny))''',
-    '''            string ag_lb = ag_in ? ag_tag + " " + (dir > 0 ? "↑" : "↓") + " · " : ag_send ? "not aligned · " : "muted · "
-            array.push(al_l, label.new(time, dir > 0 ? high : low, ag_lb + (ab_on ? "! " + ab : "ALERT · " + txt), xloc = xloc.bar_time, style = dir > 0 ? label.style_label_down : label.style_label_up,
-                 color = not ag_in and not ag_send ? ag_mute : with_ ? al_cwc : al_cac, textcolor = al_tx, size = size.tiny))''')
+    '''            bool ag_muted = not ag_in and not ag_send
+            if (ag_sA or ag_sB) and (ag_sM or not ag_muted)
+                string ag_lb = ag_in ? ag_tag + " " + (dir > 0 ? "↑" : "↓") : ag_send ? "not aligned" : "muted"
+                string ag_bp = ab_on ? "! " + ab : "ALERT · " + txt
+                string ag_tx = ag_sA and ag_sB ? ag_lb + " · " + ag_bp : ag_sA ? ag_lb : ag_bp
+                array.push(al_l, label.new(time, dir > 0 ? high : low, ag_tx, xloc = xloc.bar_time, style = dir > 0 ? label.style_label_down : label.style_label_up,
+                     color = ag_muted ? ag_mute : with_ ? al_cwc : al_cac, textcolor = al_tx, size = size.tiny))''')
 
 # the alignment table
 s = s.rstrip('\n') + '''
@@ -127,6 +152,36 @@ if barstate.islast and ag_tb
     bool agw = not ag4 and not ag3 and gw_dir == gd_dir and gd_dir != "none"
     string agst = ag4 ? "4TF aligned " + (gh_dir == "bullish" ? "↑" : "↓") : ag3 ? "3TF aligned " + (gh_dir == "bullish" ? "↑" : "↓") : agw ? "Waiting for H4 " + (gd_dir == "bullish" ? "↑" : "↓") : "Not aligned"
     table.cell(ag, 0, 5, agst, text_color = ag4 or ag3 ? f_agc(gh_dir) : agw ? #eab308 : color.gray, text_size = size.small)
+
+// ── Alignment lines (TEST): each timeframe's last broken level, on its own timeframe and lower ─────
+var line  agl_l1 = na
+var line  agl_l2 = na
+var line  agl_l3 = na
+var line  agl_l4 = na
+var label agl_b1 = na
+var label agl_b2 = na
+var label agl_b3 = na
+var label agl_b4 = na
+f_agline(line ln, label lb, bool on, string name, string dir, float lvl, int bt, int wd, string sty, string tf) =>
+    line.delete(ln)
+    label.delete(lb)
+    line nl = na
+    label nb = na
+    if agl_on and on and timeframe.in_seconds() <= timeframe.in_seconds(tf) and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
+        color c = dir == "bullish" ? agl_bu : agl_be
+        nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = c, width = wd, style = f_sty(sty))
+        nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
+             style = label.style_label_lower_left, color = color(na), textcolor = c, size = size.small)
+    [nl, nb]
+if barstate.islast
+    [n1, m1] = f_agline(agl_l1, agl_b1, agl_m, "M", gm_dir, gm_lvl, gm_bt, agl_mw, agl_ms, "1M")
+    agl_l1 := n1, agl_b1 := m1
+    [n2, m2] = f_agline(agl_l2, agl_b2, agl_w, "W", gw_dir, gw_lvl, gw_bt, agl_ww, agl_ws, "1W")
+    agl_l2 := n2, agl_b2 := m2
+    [n3, m3] = f_agline(agl_l3, agl_b3, agl_d, "D", gd_dir, gd_lvl, gd_bt, agl_dw, agl_ds, "1D")
+    agl_l3 := n3, agl_b3 := m3
+    [n4, m4] = f_agline(agl_l4, agl_b4, agl_h, "H4", gh_dir, gh_lvl, gh_bt, agl_hw, agl_hs, "240")
+    agl_l4 := n4, agl_b4 := m4
 '''
 open(OUT, 'w', encoding='utf-8').write(s)
 print('wrote', OUT, s.count('\n'), 'lines')
