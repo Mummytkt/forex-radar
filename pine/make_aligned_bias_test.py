@@ -23,7 +23,7 @@ def rep(a, b, n=1):
 
 rep('// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-04',
     '// MummyTKT\'s Bias Pointer v14 + ALIGNMENT (TEST, 2026-12-04): the live Bias Pointer, with its alerts\n'
-    '// passed only when Weekly, Daily and H4 last breaks agree (4TF when Monthly does too). Live script unchanged.\n'
+    '// passed only when the chain is complete: Weekly, then Daily, then H4 broke that way, in that order (4TF: the Weekly break came after a Monthly break the same way). Live script unchanged.\n'
     '// MummyTKT\'s Bias Pointer v14: the MTF Storyline with alerts · 2026-11-04')
 rep('indicator("MummyTKT Bias Pointer",', 'indicator("MummyTKT Bias Pointer — Aligned TEST",')
 # the alignment table replaces the Bias Pointer's status table (owner, 2026-12-04): status table off by default
@@ -34,7 +34,7 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'string wh_secret = input.string("", "Webhook secret", group = G_AL)\n'
     'const string G_AG = "7b · Alignment (TEST)"\n'
     'string ag_na    = input.string("Stay silent", "When not aligned", options = ["Stay silent", "Send, marked not aligned"], group = G_AG,\n'
-    '     tooltip = "Aligned = the last break on Weekly, Daily and H4 all agree with the alert (4TF when Monthly does too). Stay silent: only a grey mark on the chart.")\n'
+    '     tooltip = "Aligned = the chain is complete in the alert direction: a Weekly break, then a Daily break after it, then an H4 break after that (4TF: the Weekly break came after a Monthly break the same way; 3TF: the Weekly broke against the Monthly). Stay silent: only a grey mark on the chart.")\n'
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
     'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
     'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n'
@@ -85,10 +85,12 @@ f_aglast() =>
     var float  lvl  = na
     var int    lt   = na
     var int    cnt  = 0
+    var int    bo   = na    // the breaking candle: its open time (shown) and close time (when the break was confirmed)
+    var int    bc   = na
     if not na(la) and close > la
-        dir := "bullish", lvl := la, lt := la_t, cnt := cnt + 1, la := na
+        dir := "bullish", lvl := la, lt := la_t, cnt := cnt + 1, la := na, bo := time, bc := time_close
     if not na(lv) and close < lv
-        dir := "bearish", lvl := lv, lt := lv_t, cnt := cnt + 1, lv := na
+        dir := "bearish", lvl := lv, lt := lv_t, cnt := cnt + 1, lv := na, bo := time, bc := time_close
     if close[1] > open[1] and close < open
         la := math.max(close[1], open)
         la_t := close[1] >= open ? time[1] : time
@@ -99,11 +101,22 @@ f_aglast() =>
     // so a weekly candle that spans two months can't pull in the wrong month). A candle still forming
     // doesn't count until it closes.
     int k = barstate.isconfirmed ? 0 : 1
-    [dir[k], lvl[k], lt[k], cnt[k]]
-[gm_dir, gm_lvl, gm_bt, gm_cnt] = request.security(syminfo.tickerid, "1M", f_aglast(), lookahead = barmerge.lookahead_off)
-[gw_dir, gw_lvl, gw_bt, gw_cnt] = request.security(syminfo.tickerid, "1W", f_aglast(), lookahead = barmerge.lookahead_off)
-[gd_dir, gd_lvl, gd_bt, gd_cnt] = request.security(syminfo.tickerid, "1D", f_aglast(), lookahead = barmerge.lookahead_off)
-[gh_dir, gh_lvl, gh_bt, gh_cnt] = request.security(syminfo.tickerid, "240", f_aglast(), lookahead = barmerge.lookahead_off)
+    [dir[k], lvl[k], lt[k], cnt[k], bo[k], bc[k]]
+[gm_dir, gm_lvl, gm_bt, gm_cnt, gm_bo, gm_bc] = request.security(syminfo.tickerid, "1M", f_aglast(), lookahead = barmerge.lookahead_off)
+[gw_dir, gw_lvl, gw_bt, gw_cnt, gw_bo, gw_bc] = request.security(syminfo.tickerid, "1W", f_aglast(), lookahead = barmerge.lookahead_off)
+[gd_dir, gd_lvl, gd_bt, gd_cnt, gd_bo, gd_bc] = request.security(syminfo.tickerid, "1D", f_aglast(), lookahead = barmerge.lookahead_off)
+[gh_dir, gh_lvl, gh_bt, gh_cnt, gh_bo, gh_bc] = request.security(syminfo.tickerid, "240", f_aglast(), lookahead = barmerge.lookahead_off)
+// ── The alignment chain (owner, 2026-12-04). Each step must break AFTER the step above it closed its break.
+//   4TF chain: Monthly's last break sets the way; a Weekly break that way after it, then a Daily break that way
+//              after the Weekly one, then an H4 break that way after the Daily one.
+//   3TF chain: the Weekly's last break is against the Monthly; a Daily break the Weekly's way after it, then H4.
+//   Once H4 has broken in line, every further H4 break that way alerts while Weekly + Daily stay in line.
+bool   gc_w4  = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir == gm_dir and gw_bc > gm_bc
+bool   gc_w3  = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir != gm_dir
+string gc_dir = gc_w4 or gc_w3 ? gw_dir : "none"
+bool   gc_d   = gc_dir != "none" and gd_dir == gc_dir and gd_bc > gw_bc
+bool   gc_h   = gc_d and gh_dir == gc_dir and gh_bc > gd_bc
+string gc_tag = gc_w4 ? "4TF" : "3TF"
 ''' + anchor)
 
 # the gate: every Bias Pointer alert passes through f_al
@@ -112,10 +125,10 @@ rep('''f_al(bool on, string ev, string txt, int dir, float lvl, bool with_, stri
         if al_live and al_ok
             alert(f_hdr("STORY") + '","event":"' + ev + '","direction":"' + (dir > 0 ? "bullish" : "bearish") + '",''',
     '''f_al(bool on, string ev, string txt, int dir, float lvl, bool with_, string ab) =>
-    // Alignment (TEST): Weekly + Daily + H4 last breaks must agree with this alert's direction
+    // Alignment (TEST): the chain must be complete (Weekly, then Daily, then H4, in order) in this alert's direction
     string ag_ed  = dir > 0 ? "bullish" : "bearish"
-    bool   ag_in  = gw_dir == ag_ed and gd_dir == ag_ed and gh_dir == ag_ed
-    string ag_tag = ag_in ? (gm_dir == ag_ed ? "4TF" : "3TF") : "not aligned"
+    bool   ag_in  = gc_h and gc_dir == ag_ed
+    string ag_tag = ag_in ? gc_tag : "not aligned"
     bool   ag_send = ag_in or ag_na == "Send, marked not aligned"
     if on
         if al_live and al_ok and ag_send
@@ -136,6 +149,9 @@ f_agw(string d) =>
     d == "bullish" ? "Bullish" : d == "bearish" ? "Bearish" : "—"
 f_agc(string d) =>
     d == "bullish" ? #22c55e : d == "bearish" ? #ef4444 : color.gray
+// the date of the breaking candle, so the order of the breaks can be checked
+f_agdt(int t, bool hr) =>
+    na(t) ? "" : " · " + str.format_time(t, hr ? "dd MMM HH:mm" : "dd MMM yy")
 var table ag = table.new(f_tpos(ag_pos), 2, 6, bgcolor = color.new(#0f1420, 15), border_color = color.new(#334155, 0), border_width = 1)
 if barstate.isfirst
     table.merge_cells(ag, 0, 0, 1, 0)
@@ -143,18 +159,17 @@ if barstate.isfirst
 if barstate.islast and ag_tb
     table.cell(ag, 0, 0, "Last break", text_color = color.gray, text_size = size.small)
     table.cell(ag, 0, 1, "Monthly", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 1, f_agw(gm_dir), text_color = f_agc(gm_dir), text_size = size.small)
+    table.cell(ag, 1, 1, f_agw(gm_dir) + f_agdt(gm_bo, false), text_color = f_agc(gm_dir), text_size = size.small)
     table.cell(ag, 0, 2, "Weekly", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 2, f_agw(gw_dir), text_color = f_agc(gw_dir), text_size = size.small)
+    table.cell(ag, 1, 2, f_agw(gw_dir) + f_agdt(gw_bo, false), text_color = f_agc(gw_dir), text_size = size.small)
     table.cell(ag, 0, 3, "Daily", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 3, f_agw(gd_dir), text_color = f_agc(gd_dir), text_size = size.small)
+    table.cell(ag, 1, 3, f_agw(gd_dir) + f_agdt(gd_bo, false), text_color = f_agc(gd_dir), text_size = size.small)
     table.cell(ag, 0, 4, "H4", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 4, f_agw(gh_dir), text_color = f_agc(gh_dir), text_size = size.small)
-    bool ag4 = gm_dir == gw_dir and gw_dir == gd_dir and gd_dir == gh_dir and gh_dir != "none"
-    bool ag3 = not ag4 and gw_dir == gd_dir and gd_dir == gh_dir and gh_dir != "none"
-    bool agw = not ag4 and not ag3 and gw_dir == gd_dir and gd_dir != "none"
-    string agst = ag4 ? "4TF aligned " + (gh_dir == "bullish" ? "↑" : "↓") : ag3 ? "3TF aligned " + (gh_dir == "bullish" ? "↑" : "↓") : agw ? "Waiting for H4 " + (gd_dir == "bullish" ? "↑" : "↓") : "Not aligned"
-    table.cell(ag, 0, 5, agst, text_color = ag4 or ag3 ? f_agc(gh_dir) : agw ? #eab308 : color.gray, text_size = size.small)
+    table.cell(ag, 1, 4, f_agw(gh_dir) + f_agdt(gh_bo, true), text_color = f_agc(gh_dir), text_size = size.small)
+    string ag_ar = gc_dir == "bullish" ? "↑" : "↓"
+    bool   ag_wm = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir == gm_dir and not gc_w4
+    string agst = gc_h ? gc_tag + " aligned " + ag_ar : gc_d ? gc_tag + " · waiting for H4 " + ag_ar : gc_dir != "none" ? gc_tag + " · waiting for Daily " + ag_ar : ag_wm ? "Waiting for a Weekly break after the Monthly" : "Not aligned"
+    table.cell(ag, 0, 5, agst, text_color = gc_h ? f_agc(gc_dir) : gc_dir != "none" or ag_wm ? #eab308 : color.gray, text_size = size.small)
 
 // ── Alignment lines (TEST): each timeframe's last broken level, on its own timeframe and lower ─────
 var line  agl_l1 = na
@@ -186,14 +201,12 @@ if barstate.islast
     [n4, m4] = f_agline(agl_l4, agl_b4, agl_h, "H4", gh_dir, gh_lvl, gh_bt, agl_hw, agl_hs, "240")
     agl_l4 := n4, agl_b4 := m4
 
-// ── Alignment alert (TEST): the H4 break that lines up with Weekly + Daily (4TF when Monthly agrees) ─────
+// ── Alignment alert (TEST): every H4 break that completes / follows the chain (Weekly, then Daily, then H4) ─────
 var array<label> ga_l = array.new<label>()
 bool gh_new = bar_index > 0 and not na(gh_cnt) and gh_cnt != nz(gh_cnt[1]) and (gh_dir == "bullish" or gh_dir == "bearish")
-bool gh_wd  = gh_dir == gw_dir and gh_dir == gd_dir
-bool gh_m   = gm_dir == gh_dir
-if gh_new and gh_wd and ((gh_m and ag_al4) or (not gh_m and ag_al3))
+if gh_new and gc_h and ((gc_w4 and ag_al4) or (gc_w3 and ag_al3))
     string ga_ar  = gh_dir == "bullish" ? "↑" : "↓"
-    string ga_tag = gh_m ? "4TF" : "3TF"
+    string ga_tag = gc_tag
     string ga_msg = syminfo.ticker + " " + ga_tag + " " + (gh_dir == "bullish" ? "BUY" : "SELL") + "\\n" +
          "M" + (gm_dir == "bullish" ? "↑" : gm_dir == "bearish" ? "↓" : "–") + " W" + ga_ar + " D" + ga_ar + " H4" + ga_ar + "\\n" +
          "H4 broke " + (gh_dir == "bullish" ? "above " : "below ") + str.tostring(gh_lvl, format.mintick)
