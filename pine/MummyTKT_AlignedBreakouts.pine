@@ -68,17 +68,41 @@ f_last(int sh) =>
     if close[1] < open[1] and close > open
         lv := math.min(close[1], open)
         lv_t := close[1] <= open ? time[1] : time
-    // sh = 1 on a higher timeframe: its last COMPLETED candle (no repaint)
-    [dir[sh], lvl[sh], lt[sh], cnt[sh]]
+    // sh = 1: a higher timeframe read with lookahead: its last COMPLETED candle (no repaint).
+    // sh = 0: the chart's own or a lower timeframe: the latest candle, but only once it has CLOSED
+    int k = sh == 1 ? 1 : barstate.isconfirmed ? 0 : 1
+    [dir[k], lvl[k], lt[k], cnt[k]]
 
 // ── Each timeframe's last break (body levels, body-close breaks) ─────────────
-f_sh(string tf) =>
-    tf == timeframe.period ? 0 : 1
-
-[m_dir, m_lvl, m_bt, m_cnt] = request.security(syminfo.tickerid, tf_m, f_last(f_sh(tf_m)), lookahead = barmerge.lookahead_on)
-[w_dir, w_lvl, w_bt, w_cnt] = request.security(syminfo.tickerid, tf_w, f_last(f_sh(tf_w)), lookahead = barmerge.lookahead_on)
-[d_dir, d_lvl, d_bt, d_cnt] = request.security(syminfo.tickerid, tf_d, f_last(f_sh(tf_d)), lookahead = barmerge.lookahead_on)
-[h_dir, h_lvl, h_bt, h_cnt] = request.security(syminfo.tickerid, tf_h, f_last(f_sh(tf_h)), lookahead = barmerge.lookahead_on)
+// higher timeframes: lookahead, last completed candle; the chart's own and lower ones: latest CLOSED candle
+[m_dir1, m_lvl1, m_bt1, m_cnt1] = request.security(syminfo.tickerid, tf_m, f_last(1), lookahead = barmerge.lookahead_on)
+[m_dir0, m_lvl0, m_bt0, m_cnt0] = request.security(syminfo.tickerid, tf_m, f_last(0), lookahead = barmerge.lookahead_off)
+bool   m_hi  = timeframe.in_seconds(tf_m) > timeframe.in_seconds()
+string m_dir = m_hi ? m_dir1 : m_dir0
+float m_lvl = m_hi ? m_lvl1 : m_lvl0
+int m_bt = m_hi ? m_bt1 : m_bt0
+int m_cnt = m_hi ? m_cnt1 : m_cnt0
+[w_dir1, w_lvl1, w_bt1, w_cnt1] = request.security(syminfo.tickerid, tf_w, f_last(1), lookahead = barmerge.lookahead_on)
+[w_dir0, w_lvl0, w_bt0, w_cnt0] = request.security(syminfo.tickerid, tf_w, f_last(0), lookahead = barmerge.lookahead_off)
+bool   w_hi  = timeframe.in_seconds(tf_w) > timeframe.in_seconds()
+string w_dir = w_hi ? w_dir1 : w_dir0
+float w_lvl = w_hi ? w_lvl1 : w_lvl0
+int w_bt = w_hi ? w_bt1 : w_bt0
+int w_cnt = w_hi ? w_cnt1 : w_cnt0
+[d_dir1, d_lvl1, d_bt1, d_cnt1] = request.security(syminfo.tickerid, tf_d, f_last(1), lookahead = barmerge.lookahead_on)
+[d_dir0, d_lvl0, d_bt0, d_cnt0] = request.security(syminfo.tickerid, tf_d, f_last(0), lookahead = barmerge.lookahead_off)
+bool   d_hi  = timeframe.in_seconds(tf_d) > timeframe.in_seconds()
+string d_dir = d_hi ? d_dir1 : d_dir0
+float d_lvl = d_hi ? d_lvl1 : d_lvl0
+int d_bt = d_hi ? d_bt1 : d_bt0
+int d_cnt = d_hi ? d_cnt1 : d_cnt0
+[h_dir1, h_lvl1, h_bt1, h_cnt1] = request.security(syminfo.tickerid, tf_h, f_last(1), lookahead = barmerge.lookahead_on)
+[h_dir0, h_lvl0, h_bt0, h_cnt0] = request.security(syminfo.tickerid, tf_h, f_last(0), lookahead = barmerge.lookahead_off)
+bool   h_hi  = timeframe.in_seconds(tf_h) > timeframe.in_seconds()
+string h_dir = h_hi ? h_dir1 : h_dir0
+float h_lvl = h_hi ? h_lvl1 : h_lvl0
+int h_bt = h_hi ? h_bt1 : h_bt0
+int h_cnt = h_hi ? h_cnt1 : h_cnt0
 
 // ── Alignment ────────────────────────────────────────────────────────────────
 f_word(string d) =>

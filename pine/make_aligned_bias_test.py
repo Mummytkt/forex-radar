@@ -91,14 +91,38 @@ f_aglast(int sh) =>
     if close[1] < open[1] and close > open
         lv := math.min(close[1], open)
         lv_t := close[1] <= open ? time[1] : time
-    // sh = 1 on a higher timeframe: its last COMPLETED candle (no repaint)
-    [dir[sh], lvl[sh], lt[sh], cnt[sh]]
-f_agsh(string tf) =>
-    tf == timeframe.period ? 0 : 1
-[gm_dir, gm_lvl, gm_bt, gm_cnt] = request.security(syminfo.tickerid, "1M", f_aglast(f_agsh("1M")), lookahead = barmerge.lookahead_on)
-[gw_dir, gw_lvl, gw_bt, gw_cnt] = request.security(syminfo.tickerid, "1W", f_aglast(f_agsh("1W")), lookahead = barmerge.lookahead_on)
-[gd_dir, gd_lvl, gd_bt, gd_cnt] = request.security(syminfo.tickerid, "1D", f_aglast(f_agsh("1D")), lookahead = barmerge.lookahead_on)
-[gh_dir, gh_lvl, gh_bt, gh_cnt] = request.security(syminfo.tickerid, "240", f_aglast(f_agsh("240")), lookahead = barmerge.lookahead_on)
+    // sh = 1: a higher timeframe read with lookahead: its last COMPLETED candle (no repaint).
+    // sh = 0: the chart's own or a lower timeframe: the latest candle, but only once it has CLOSED
+    int k = sh == 1 ? 1 : barstate.isconfirmed ? 0 : 1
+    [dir[k], lvl[k], lt[k], cnt[k]]
+[gm_dir1, gm_lvl1, gm_bt1, gm_cnt1] = request.security(syminfo.tickerid, "1M", f_aglast(1), lookahead = barmerge.lookahead_on)
+[gm_dir0, gm_lvl0, gm_bt0, gm_cnt0] = request.security(syminfo.tickerid, "1M", f_aglast(0), lookahead = barmerge.lookahead_off)
+bool   gm_hi  = timeframe.in_seconds("1M") > timeframe.in_seconds()
+string gm_dir = gm_hi ? gm_dir1 : gm_dir0
+float gm_lvl = gm_hi ? gm_lvl1 : gm_lvl0
+int gm_bt = gm_hi ? gm_bt1 : gm_bt0
+int gm_cnt = gm_hi ? gm_cnt1 : gm_cnt0
+[gw_dir1, gw_lvl1, gw_bt1, gw_cnt1] = request.security(syminfo.tickerid, "1W", f_aglast(1), lookahead = barmerge.lookahead_on)
+[gw_dir0, gw_lvl0, gw_bt0, gw_cnt0] = request.security(syminfo.tickerid, "1W", f_aglast(0), lookahead = barmerge.lookahead_off)
+bool   gw_hi  = timeframe.in_seconds("1W") > timeframe.in_seconds()
+string gw_dir = gw_hi ? gw_dir1 : gw_dir0
+float gw_lvl = gw_hi ? gw_lvl1 : gw_lvl0
+int gw_bt = gw_hi ? gw_bt1 : gw_bt0
+int gw_cnt = gw_hi ? gw_cnt1 : gw_cnt0
+[gd_dir1, gd_lvl1, gd_bt1, gd_cnt1] = request.security(syminfo.tickerid, "1D", f_aglast(1), lookahead = barmerge.lookahead_on)
+[gd_dir0, gd_lvl0, gd_bt0, gd_cnt0] = request.security(syminfo.tickerid, "1D", f_aglast(0), lookahead = barmerge.lookahead_off)
+bool   gd_hi  = timeframe.in_seconds("1D") > timeframe.in_seconds()
+string gd_dir = gd_hi ? gd_dir1 : gd_dir0
+float gd_lvl = gd_hi ? gd_lvl1 : gd_lvl0
+int gd_bt = gd_hi ? gd_bt1 : gd_bt0
+int gd_cnt = gd_hi ? gd_cnt1 : gd_cnt0
+[gh_dir1, gh_lvl1, gh_bt1, gh_cnt1] = request.security(syminfo.tickerid, "240", f_aglast(1), lookahead = barmerge.lookahead_on)
+[gh_dir0, gh_lvl0, gh_bt0, gh_cnt0] = request.security(syminfo.tickerid, "240", f_aglast(0), lookahead = barmerge.lookahead_off)
+bool   gh_hi  = timeframe.in_seconds("240") > timeframe.in_seconds()
+string gh_dir = gh_hi ? gh_dir1 : gh_dir0
+float gh_lvl = gh_hi ? gh_lvl1 : gh_lvl0
+int gh_bt = gh_hi ? gh_bt1 : gh_bt0
+int gh_cnt = gh_hi ? gh_cnt1 : gh_cnt0
 ''' + anchor)
 
 # the gate: every Bias Pointer alert passes through f_al
