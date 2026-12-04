@@ -1706,7 +1706,7 @@ f_agw(string d) =>
     d == "bullish" ? "Bullish" : d == "bearish" ? "Bearish" : "—"
 f_agc(string d) =>
     d == "bullish" ? #22c55e : d == "bearish" ? #ef4444 : color.gray
-// the date of the breaking candle, so the order of the breaks can be checked
+// the date the breaking candle CLOSED (the break is confirmed then), so the order of the breaks can be checked (owner, 2026-12-04)
 f_agdt(int t, bool hr) =>
     na(t) ? "" : " · " + str.format_time(t, hr ? "dd MMM HH:mm" : "dd MMM yy")
 var table ag = table.new(f_tpos(ag_pos), 2, 6, bgcolor = color.new(#0f1420, 15), border_color = color.new(#334155, 0), border_width = 1)
@@ -1714,15 +1714,15 @@ if barstate.isfirst
     table.merge_cells(ag, 0, 0, 1, 0)
     table.merge_cells(ag, 0, 5, 1, 5)
 if barstate.islast and ag_tb
-    table.cell(ag, 0, 0, "Last break", text_color = color.gray, text_size = size.small)
+    table.cell(ag, 0, 0, "Last break · confirmed (candle close)", text_color = color.gray, text_size = size.small)
     table.cell(ag, 0, 1, "Monthly", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 1, f_agw(gm_dir) + f_agdt(gm_bo, false), text_color = f_agc(gm_dir), text_size = size.small)
+    table.cell(ag, 1, 1, f_agw(gm_dir) + f_agdt(gm_bc, false), text_color = f_agc(gm_dir), text_size = size.small)
     table.cell(ag, 0, 2, "Weekly", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 2, f_agw(gw_dir) + f_agdt(gw_bo, false), text_color = f_agc(gw_dir), text_size = size.small)
+    table.cell(ag, 1, 2, f_agw(gw_dir) + f_agdt(gw_bc, false), text_color = f_agc(gw_dir), text_size = size.small)
     table.cell(ag, 0, 3, "Daily", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 3, f_agw(gd_dir) + f_agdt(gd_bo, false), text_color = f_agc(gd_dir), text_size = size.small)
+    table.cell(ag, 1, 3, f_agw(gd_dir) + f_agdt(gd_bc, false), text_color = f_agc(gd_dir), text_size = size.small)
     table.cell(ag, 0, 4, "H4", text_color = color.white, text_size = size.small, text_halign = text.align_left)
-    table.cell(ag, 1, 4, f_agw(gh_dir) + f_agdt(gh_bo, true), text_color = f_agc(gh_dir), text_size = size.small)
+    table.cell(ag, 1, 4, f_agw(gh_dir) + f_agdt(gh_bc, true), text_color = f_agc(gh_dir), text_size = size.small)
     string ag_ar = gc_dir == "bullish" ? "↑" : "↓"
     bool   ag_wm = (gw_dir == "bullish" or gw_dir == "bearish") and gw_dir == gm_dir and not gc_w4
     string agst = gc_h ? gc_tag + " aligned " + ag_ar : gc_d ? gc_tag + " · waiting for H4 " + ag_ar : gc_dir != "none" ? gc_tag + " · waiting for Daily " + ag_ar : ag_wm ? "Waiting for a Weekly break after the Monthly" : "Not aligned"
