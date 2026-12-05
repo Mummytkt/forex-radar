@@ -46,6 +46,9 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'bool   ag_al4   = input.bool(true, "Alignment alert 4TF (H4 break with Monthly, Weekly, Daily)", group = G_AG)\n'
     'bool   ag_al3   = input.bool(true, "Alignment alert 3TF (H4 break with Weekly, Daily; Monthly the other way)", group = G_AG)\n'
     'bool   ag_mk    = input.bool(true, "Mark the alignment alerts on the chart", group = G_AG)\n'
+    'int    ag_mop   = input.int(90, "Alignment mark: box opacity %", minval = 0, maxval = 100, group = G_AG, inline = "agmk")\n'
+    'int    ag_mto   = input.int(100, "text %", minval = 0, maxval = 100, group = G_AG, inline = "agmk")\n'
+    'string ag_msz   = input.string("Small", "size", options = ["Tiny", "Small", "Normal"], group = G_AG, inline = "agmk")\n'
     'const string G_AGL = "7c · Alignment lines (M / W / D / H4 last break)"\n'
     'bool   agl_on   = input.bool(true, "Show each timeframe\'s last broken level", group = G_AGL,\n'
     '     tooltip = "Each line shows on its own timeframe and lower: Monthly from the Monthly chart down, Weekly from Weekly down, Daily from Daily down, H4 from H4 down.")\n'
@@ -231,7 +234,7 @@ if gh_new and gc_h and ((gc_w4 and ag_al4) or (gc_w3 and ag_al3))
     alert(ga_msg, alert.freq_once_per_bar_close)
     if ag_mk and timeframe.in_seconds() <= timeframe.in_seconds("240")
         array.push(ga_l, label.new(bar_index, gh_dir == "bullish" ? low : high, ga_tag + " " + ga_ar + " aligned", style = gh_dir == "bullish" ? label.style_label_up : label.style_label_down,
-             color = gh_dir == "bullish" ? color.new(agl_bu, 10) : color.new(agl_be, 10), textcolor = color.white, size = size.small, tooltip = ga_msg))
+             color = color.new(gh_dir == "bullish" ? agl_bu : agl_be, 100 - ag_mop), textcolor = color.new(color.white, 100 - ag_mto), size = f_sz(ag_msz), tooltip = ga_msg))
         while array.size(ga_l) > al_n
             label.delete(array.shift(ga_l))
 '''
