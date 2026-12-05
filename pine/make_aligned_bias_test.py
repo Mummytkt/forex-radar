@@ -209,7 +209,7 @@ f_agline(line ln, label lb, bool on, string name, string dir, float lvl, int bt,
     if agl_on and on and timeframe.in_seconds() <= timeframe.in_seconds(tf) and not na(lvl) and not na(bt) and (dir == "bullish" or dir == "bearish")
         color c = dir == "bullish" ? agl_bu : agl_be
         nl := line.new(bt, lvl, time, lvl, xloc = xloc.bar_time, extend = extend.right, color = c, width = wd, style = f_sty(sty))
-        nb := label.new(bar_index + 3, lvl, name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below"),
+        nb := label.new(bar_index + 3, lvl, (ab_on ? name + ".B" + (dir == "bullish" ? "↑" : "↓") : name + " " + (dir == "bullish" ? "↑ broke above" : "↓ broke below")),
              style = label.style_label_lower_left, color = color(na), textcolor = c, size = size.small)
     [nl, nb]
 if barstate.islast
@@ -238,5 +238,11 @@ if gh_new and gc_h and ((gc_w4 and ag_al4) or (gc_w3 and ag_al3))
         while array.size(ga_l) > al_n
             label.delete(array.shift(ga_l))
 '''
+# short tags for the alignment lines also go in the key table (owner, 2026-12-05)
+rep('var table ky = table.new(f_tpos(ky_pos), 2, 16,', 'var table ky = table.new(f_tpos(ky_pos), 2, 17,')
+rep('    table.clear(ky, 0, 0, 1, 15)', '    table.clear(ky, 0, 0, 1, 16)')
+rep('        f_key(15, N2 + ".P+C", N2 + " pullback and continuation closed by one candle: one alert")\n',
+    '        f_key(15, N2 + ".P+C", N2 + " pullback and continuation closed by one candle: one alert")\n'
+    '        f_key(16, "M / W / D / H4.B↑ ↓", "alignment lines: that timeframe\'s last break (↑ broke above, ↓ broke below)")\n')
 open(OUT, 'w', encoding='utf-8').write(s)
 print('wrote', OUT, s.count('\n'), 'lines')
