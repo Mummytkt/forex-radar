@@ -34,7 +34,7 @@ rep('string wh_secret = input.string("", "Webhook secret", group = G_AL)\n',
     'string wh_secret = input.string("", "Webhook secret", group = G_AL)\n'
     'const string G_AG = "7b · Alignment (TEST)"\n'
     'string ag_na    = input.string("Stay silent", "When not aligned", options = ["Stay silent", "Send, marked not aligned"], group = G_AG,\n'
-    '     tooltip = "Aligned = the chain is complete in the alert direction: a Weekly break, then a Daily break on or after its close, then an H4 break on or after the Daily break (4TF: the Monthly last break is the same way; 3TF: it is the other way). Stay silent: only a grey mark on the chart.")\n'
+    '     tooltip = "Aligned = the chain is complete in the alert direction: a Weekly break, then a Daily break inside the Weekly breakout candle or after it, then an H4 break on or after the Daily break (4TF: the Monthly last break is the same way; 3TF: it is the other way). Stay silent: only a grey mark on the chart.")\n'
     'bool   ag_tb    = input.bool(true, "Alignment table", group = G_AG, inline = "agt")\n'
     'string ag_pos   = input.string("Top right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle right", "Middle left"], group = G_AG, inline = "agt")\n'
     'color  ag_mute  = input.color(color.new(#64748b, 15), "Muted mark", group = G_AG)\n'
@@ -130,13 +130,14 @@ f_aglast() =>
 //   Weekly's last break the Monthly's way = 4TF, against it = 3TF (a Weekly break from before the Monthly turned counts).
 //   Each step counts from the MOST RECENT break of the step above, ON or after the moment that candle closed
 //   (a lower break confirmed at the same close as the higher one counts; only one from before does not - owner, 2026-12-04):
-//   · the Daily's last break is the Weekly's way and closed on or after the Weekly's last break;
+//   · the Daily's last break is the Weekly's way and happened INSIDE the Weekly breakout candle or after it (a Daily
+//     break earlier in the same week counts: it moved with the Weekly break - owner, 2026-12-05);
 //   · then every H4 break that way that closes on or after the Daily's last break alerts.
 //   A new Weekly break = the Daily has to break again after it; a new Daily break = H4 has to break again after it.
 string gc_dir = gw_dir == "bullish" or gw_dir == "bearish" ? gw_dir : "none"
 bool   gc_w4  = gc_dir != "none" and gw_dir == gm_dir
 bool   gc_w3  = gc_dir != "none" and gw_dir != gm_dir
-bool   gc_d   = gc_dir != "none" and gd_dir == gc_dir and gd_bc >= gw_bc
+bool   gc_d   = gc_dir != "none" and gd_dir == gc_dir and gd_bc > gw_bo
 bool   gc_h   = gc_d and gh_dir == gc_dir and gh_bc >= gd_bc
 string gc_tag = gc_w4 ? "4TF" : "3TF"
 ''' + anchor)
