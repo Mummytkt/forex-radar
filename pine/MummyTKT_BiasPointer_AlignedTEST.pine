@@ -565,43 +565,28 @@ f_cnd() =>
 // V-shape = a bearish candle then a bullish one; its level = the lower body bottom of the two.
 // A break = a candle BODY closing beyond the latest unbroken A (up) or V (down). The last one wins.
 f_aglast() =>
-    // Watched level = the NEWEST A (up) / V (down) that is still unbroken; when it breaks, the one before it (if still
-    // unbroken) is watched next. A body close beyond the watched level = a break, and any older levels the same candle
-    // closes beyond go with it ("broke the immediate high and an existing high" - owner, 2026-12-05).
-    var aL = array.new_float()
-    var aT = array.new_int()
-    var vL = array.new_float()
-    var vT = array.new_int()
+    // Only the NEWEST formed A (up) / V (down) is watched: a body close beyond it is a break (older levels the
+    // same candle closes beyond just go with it). After a break nothing is watched until a new A / V forms (owner, 2026-12-05).
+    var float  la   = na
+    var int    la_t = na
+    var float  lv   = na
+    var int    lv_t = na
     var string dir  = "none"
     var float  lvl  = na
     var int    lt   = na
     var int    cnt  = 0
     var int    bo   = na    // the breaking candle: its open time (shown) and close time (when the break was confirmed)
     var int    bc   = na
-    if aL.size() > 0 and close > aL.last()
-        dir := "bullish", lvl := aL.last(), lt := aT.last(), cnt := cnt + 1, bo := time, bc := time_close
-        for i = aL.size() - 1 to 0
-            if aL.get(i) < close
-                aL.remove(i)
-                aT.remove(i)
-    if vL.size() > 0 and close < vL.last()
-        dir := "bearish", lvl := vL.last(), lt := vT.last(), cnt := cnt + 1, bo := time, bc := time_close
-        for i = vL.size() - 1 to 0
-            if vL.get(i) > close
-                vL.remove(i)
-                vT.remove(i)
+    if not na(la) and close > la
+        dir := "bullish", lvl := la, lt := la_t, cnt := cnt + 1, la := na, bo := time, bc := time_close
+    if not na(lv) and close < lv
+        dir := "bearish", lvl := lv, lt := lv_t, cnt := cnt + 1, lv := na, bo := time, bc := time_close
     if close[1] > open[1] and close < open
-        aL.push(math.max(close[1], open))
-        aT.push(close[1] >= open ? time[1] : time)
-        if aL.size() > 200
-            aL.shift()
-            aT.shift()
+        la := math.max(close[1], open)
+        la_t := close[1] >= open ? time[1] : time
     if close[1] < open[1] and close > open
-        vL.push(math.min(close[1], open))
-        vT.push(close[1] <= open ? time[1] : time)
-        if vL.size() > 200
-            vL.shift()
-            vT.shift()
+        lv := math.min(close[1], open)
+        lv_t := close[1] <= open ? time[1] : time
     // every timeframe, on every chart: the state after its last CLOSED candle (read without lookahead,
     // so a weekly candle that spans two months can't pull in the wrong month). A candle still forming
     // doesn't count until it closes.
